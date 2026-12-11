@@ -1,0 +1,245 @@
+// 純邏輯：路徑解析、驗證、op 套用。CLI、server、瀏覽器共用。
+import { ROOT, schemaAt, defaultFor, refFields, ID_RE, STAT_DEFAULT } from './schema.js';
+
+export class OpError extends Error {
+  constructor(msg, errors) { super(msg); this.errors = errors; }
+}
+
+export const splitPath = p => (Array.isArray(p) ? p : String(p).split('/').filter(Boolean));
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// 陣列元素的鍵：物件用 id，字串用值本身，否則用 index
+function indexIn(arr, seg) {
+  let i = arr.findIndex(x => (isObj(x) ? x.id === seg : x === seg));
+  if (i < 0 && /^\d+$/.test(seg) && +seg < arr.length) i = +seg;
+  return i;
+}
+
+// 回傳 { parent, key, value }；key 在陣列時是 index
+export function locate(doc, path) {
+  const segs = splitPath(path);
+  if (!segs.length) throw new OpError('路徑不可為空');
+  let cur = doc;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    let key;
+    if (Array.isArray(cur)) {
+      key = indexIn(cur, s);
+      if (key < 0) throw new OpError(`找不到 ${segs.slice(0, i + 1).join('/')}`);
+    } else if (isObj(cur)) {
+      key = s;
+      if (!(s in cur) && i < segs.length - 1) throw new OpError(`找不到 ${segs.slice(0, i + 1).join('/')}`);
+    } else throw new OpError(`${segs.slice(0, i).join('/')} 不是容器`);
+    if (i === segs.length - 1) return { parent: cur, key, value: cur[key], segs };
+    cur = cur[key];
+  }
+}
+
+export const get = (doc, path) => (splitPath(path).length ? locate(doc, path).value : doc);
+
+// 以 id 集合列出某集合的可引用值
+export function idsOf(doc, coll) {
+  return (doc[coll] ?? []).map(x => (isObj(x) ? x.id : x));
+}
+
+// ---- 驗證 ----
+export function validate(doc) {
+  const errs = [];
+  const err = (path, msg) => errs.push({ path, msg });
+  walk(ROOT, doc, '', doc, err);
+  // 跨欄位規則
+  for (const m of doc.mobs ?? []) for (const k of Object.keys(m.min ?? {}))
+    if (m.max?.[k] !== undefined && m.min[k] > m.max[k]) err(`mobs/${m.id}/min/${k}`, `下限 ${m.min[k]} 大於上限 ${m.max[k]}`);
+  return errs;
+}
+
+function walk(n, v, path, doc, err) {
+  const t = n.type;
+  const bad = msg => err(path, msg);
+  switch (t) {
+    case 'object': {
+      if (!isObj(v)) return bad('應為物件');
+      for (const k of Object.keys(v)) if (!(k in n.fields)) err(`${path}/${k}`.replace(/^\//, ''), '未定義的欄位');
+      for (const [k, f] of Object.entries(n.fields)) {
+        if (!(k in v)) err(`${path ? path + '/' : ''}${k}`, '缺少欄位');
+        else walk(f, v[k], `${path ? path + '/' : ''}${k}`, doc, err);
+      }
+      return;
+    }
+    case 'list': {
+      if (!Array.isArray(v)) return bad('應為陣列');
+      const seen = new Set();
+      v.forEach((x, i) => {
+        const key = isObj(x) && typeof x.id === 'string' ? x.id : (typeof x === 'string' ? x : i);
+        if (seen.has(key)) err(`${path}/${key}`, '重複的 id');
+        seen.add(key);
+        walk(n.item, x, `${path}/${key}`, doc, err);
+      });
+      return;
+    }
+    case 'id': if (typeof v !== 'string' || !ID_RE.test(v)) bad('id 只能用英數、_、-'); return;
+    case 'text': case 'longtext': if (typeof v !== 'string') bad('應為字串'); return;
+    case 'tags': case 'lines':
+      if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad('應為字串陣列'); return;
+    case 'select': if (!n.options.includes(v)) bad(`應為 ${n.options.join(' / ')}`); return;
+    case 'ref': if (!idsOf(doc, n.to).includes(v)) bad(`引用不存在：${n.to}/${v}`); return;
+    case 'refs': {
+      if (!Array.isArray(v)) return bad('應為陣列');
+      const ids = idsOf(doc, n.to);
+      for (const x of v) if (!ids.includes(x)) bad(`引用不存在：${n.to}/${x}`);
+      if (new Set(v).size !== v.length) bad('有重複引用');
+      return;
+    }
+    case 'int': if (!Number.isInteger(v) || v < n.min || v > n.max) bad(`應為 ${n.min}..${n.max} 的整數`); return;
+    case 'number': if (typeof v !== 'number' || !Number.isFinite(v)) bad('應為數字'); return;
+    case 'bool': if (typeof v !== 'boolean') bad('應為 true / false'); return;
+    case 'stats': case 'stance': {
+      if (!isObj(v)) return bad('應為物件');
+      const keys = idsOf(doc, n.keysFrom);
+      for (const k of keys) {
+        if (!(k in v)) err(`${path}/${k}`, '缺少');
+        else if (!Number.isInteger(v[k]) || v[k] < n.min || v[k] > n.max) err(`${path}/${k}`, `應為 ${n.min}..${n.max} 的整數`);
+      }
+      for (const k of Object.keys(v)) if (!keys.includes(k)) err(`${path}/${k}`, `${n.keysFrom} 沒有這個軸`);
+      return;
+    }
+  }
+}
+
+// ---- 引用 ----
+// 找出所有引用 coll/id 的位置
+export function refsTo(doc, coll, id) {
+  const out = [];
+  for (const rf of refFields(coll)) for (const item of doc[rf.coll] ?? []) {
+    const v = item[rf.field];
+    const hit = rf.kind === 'ref' ? v === id : rf.kind === 'refs' ? v?.includes(id) : v && id in v;
+    if (hit) out.push({ ...rf, item: item.id, path: `${rf.coll}/${item.id}/${rf.field}` });
+  }
+  return out;
+}
+
+function renameRefs(doc, coll, from, to) {
+  for (const rf of refFields(coll)) for (const item of doc[rf.coll] ?? []) {
+    const v = item[rf.field];
+    if (rf.kind === 'ref' && v === from) item[rf.field] = to;
+    else if (rf.kind === 'refs') item[rf.field] = v.map(x => (x === from ? to : x));
+    else if (rf.kind === 'keys' && v && from in v)
+      item[rf.field] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k === from ? to : k, x]));
+  }
+}
+
+// 刪除引用。ref（單值、必填）的持有者連同刪除：例如刪角色會刪掉它的關係
+function dropRefs(doc, coll, id) {
+  for (const rf of refFields(coll)) {
+    if (rf.kind === 'ref') doc[rf.coll] = doc[rf.coll].filter(x => x[rf.field] !== id);
+    else for (const item of doc[rf.coll]) {
+      if (rf.kind === 'refs') item[rf.field] = item[rf.field].filter(x => x !== id);
+      else if (item[rf.field]) delete item[rf.field][id];
+    }
+  }
+}
+
+// 新增一個軸時，補上所有 stats / stance 的鍵
+function fillAxisKey(doc, coll, id) {
+  for (const rf of refFields(coll)) if (rf.kind === 'keys')
+    for (const item of doc[rf.coll]) {
+      const t = ROOT.fields[rf.coll].item.fields[rf.field].type;
+      item[rf.field][id] = t === 'stats' ? STAT_DEFAULT : 0;
+    }
+}
+
+export function newId() {
+  return Math.random().toString(36).slice(2, 9);
+}
+
+// ---- op ----
+// op: { op: set|patch|add|rm|mv|reorder, path, value?, to?, cascade? }
+// 在 doc 上就地修改；回傳 { path }（add / mv 後的新路徑）
+export function apply(doc, op) {
+  const segs = splitPath(op.path);
+  switch (op.op) {
+    case 'set': {
+      const { parent, key } = locate(doc, segs);
+      if (segs.length === 1) throw new OpError('不能整個覆蓋集合；用 add / rm');
+      if (isObj(parent[key]) && 'id' in parent[key] && isObj(op.value) && op.value.id !== parent[key].id)
+        throw new OpError('改 id 請用 mv（會更新引用）');
+      if (key === 'id' && op.value !== parent.id) throw new OpError('改 id 請用 mv（會更新引用）');
+      parent[key] = op.value;
+      return { path: segs.join('/') };
+    }
+    case 'patch': {
+      const { value } = locate(doc, segs);
+      if (!isObj(value) || !isObj(op.value)) throw new OpError('patch 的目標與值都要是物件');
+      if ('id' in op.value && op.value.id !== value.id) throw new OpError('改 id 請用 mv（會更新引用）');
+      Object.assign(value, op.value);
+      return { path: segs.join('/') };
+    }
+    case 'add': {
+      const arr = get(doc, segs);
+      const n = schemaAt(segs);
+      if (!Array.isArray(arr) || !n || n.type !== 'list') throw new OpError(`${segs.join('/')} 不是清單`);
+      let item;
+      if (n.item.type === 'object') {
+        item = { ...defaultFor(n.item, doc), ...(isObj(op.value) ? op.value : {}) };
+        if (!item.id) { do item.id = newId(); while (idsOf({ x: arr }, 'x').includes(item.id)); }
+      } else item = op.value ?? defaultFor(n.item, doc);
+      const at = Number.isInteger(op.at) ? op.at : arr.length;
+      arr.splice(at, 0, item);
+      if (segs.length === 1 && isObj(item)) fillAxisKey(doc, segs[0], item.id);
+      return { path: `${segs.join('/')}/${isObj(item) ? item.id : item}`, id: isObj(item) ? item.id : item };
+    }
+    case 'rm': {
+      const { parent, key, value } = locate(doc, segs);
+      if (Array.isArray(parent)) {
+        if (segs.length === 2) {
+          const id = isObj(value) ? value.id : value;
+          const used = refsTo(doc, segs[0], id);
+          if (used.length && !op.cascade)
+            throw new OpError(`仍被引用（加 cascade 一併清除）`, used.map(u => ({ path: u.path, msg: '引用中' })));
+          parent.splice(key, 1);
+          dropRefs(doc, segs[0], id);
+        } else parent.splice(key, 1);
+      } else {
+        if (schemaAt(segs.slice(0, -1))?.type === 'object') throw new OpError('欄位不能刪；用 set 清空');
+        delete parent[key];
+      }
+      return { path: segs.slice(0, -1).join('/') };
+    }
+    case 'mv': {
+      if (segs.length !== 2) throw new OpError('mv 只用在頂層集合的項目：<集合>/<id>');
+      const to = String(op.to ?? '');
+      if (!to) throw new OpError('缺少新 id');
+      const { parent, key, value } = locate(doc, segs);
+      if (idsOf(doc, segs[0]).includes(to)) throw new OpError(`${segs[0]}/${to} 已存在`);
+      const from = isObj(value) ? value.id : value;
+      if (isObj(value)) {
+        if (!ID_RE.test(to)) throw new OpError('id 只能用英數、_、-');
+        value.id = to;
+      } else parent[key] = to;
+      renameRefs(doc, segs[0], from, to);
+      return { path: `${segs[0]}/${to}` };
+    }
+    case 'reorder': {
+      const { parent, key } = locate(doc, segs);
+      if (!Array.isArray(parent)) throw new OpError('只能排序清單項目');
+      const to = Math.max(0, Math.min(parent.length - 1, op.to | 0));
+      parent.splice(to, 0, ...parent.splice(key, 1));
+      return { path: segs.join('/') };
+    }
+    default: throw new OpError(`未知的 op：${op.op}`);
+  }
+}
+
+// 套用 op 並驗證；不改動傳入的 doc
+export function applyChecked(doc, op, { force = false } = {}) {
+  const next = structuredClone(doc);
+  const res = apply(next, op);
+  const errors = validate(next);
+  if (errors.length && !force) {
+    // 只擋這個 op 新造成的錯誤，既有錯誤不阻擋編輯
+    const before = new Set(validate(doc).map(e => e.path + e.msg));
+    const fresh = errors.filter(e => !before.has(e.path + e.msg));
+    if (fresh.length) throw new OpError('驗證失敗', fresh);
+  }
+  return { doc: next, ...res, errors };
+}

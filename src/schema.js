@@ -1,0 +1,178 @@
+// 唯一的資料定義。CLI 驗證、網頁表單、`cast schema` 都從這裡讀。
+// 純 JS，不依賴 Node，瀏覽器直接 import。
+
+export const GRADES = ['E-','E','E+','D-','D','D+','C-','C','C+','B-','B','B+','A-','A','A+','S-','S','S+'];
+export const STAT_MIN = 1, STAT_MAX = 18, STAT_DEFAULT = 8;
+export const STANCE_MIN = -5, STANCE_MAX = 5;
+export const ID_RE = /^[A-Za-z0-9_-]+$/;
+
+// ---- 欄位建構 ----
+// prompt: 該欄位是否進入 NPC 提示（文件用；實際組裝見 prompt.js）
+const text = (label, o = {}) => ({ type: 'text', label, ...o });
+const long = (label, o = {}) => ({ type: 'longtext', label, ...o });
+const tags = (label, o = {}) => ({ type: 'tags', label, ...o });      // 短字串 chips
+const lines = (label, o = {}) => ({ type: 'lines', label, ...o });    // 多行字串清單
+const select = (label, options, o = {}) => ({ type: 'select', label, options, ...o });
+const ref = (label, to, o = {}) => ({ type: 'ref', label, to, ...o });
+const refs = (label, to, o = {}) => ({ type: 'refs', label, to, ...o });
+const int = (label, min, max, o = {}) => ({ type: 'int', label, min, max, ...o });
+const num = (label, o = {}) => ({ type: 'number', label, ...o });
+const bool = (label, o = {}) => ({ type: 'bool', label, ...o });
+const stats = (label, o = {}) => ({ type: 'stats', label, keysFrom: 'axes', min: STAT_MIN, max: STAT_MAX, ...o });
+const stance = (label, o = {}) => ({ type: 'stance', label, keysFrom: 'stanceAxes', min: STANCE_MIN, max: STANCE_MAX, ...o });
+const id = () => ({ type: 'id', label: 'ID' });
+const obj = (fields, o = {}) => ({ type: 'object', fields, ...o });
+const list = (label, item, o = {}) => ({ type: 'list', label, item, ...o });
+
+const CHAR = obj({
+  id: id(),
+  code: text('代號', { hint: '列表頭像用，1～2 字' }),
+  name: text('名字'),
+  role: text('身分'),
+  place: ref('所在地', 'places'),
+  summary: long('概要', { hint: '外人看得到的樣子' }),
+  persona: long('性格與內在', { hint: '對應 card 的 personality' }),
+  voice: long('口吻', { hint: '說話習慣、用詞、語速、口頭禪' }),
+  examples: lines('範例台詞', { hint: '一行一句，對應 mes_example' }),
+  goal: text('目標'),
+  flaw: long('弱點 / 破綻'),
+  likes: tags('喜歡'),
+  dislikes: tags('討厭'),
+  stanceLabel: text('立場摘要'),
+  stance: stance('立場'),
+  stats: stats('能力'),
+  knows: refs('知道的秘密', 'secrets'),
+  guard: long('守密方式', { hint: '對秘密的態度：何時、對誰、用什麼代價才會說' }),
+  notes: long('補充（進提示）'),
+  devNotes: long('設計備註（不進提示）', { prompt: false }),
+}, { title: 'name', subtitle: 'role', avatar: 'code' });
+
+const PART = obj({
+  id: id(),
+  name: text('部位'),
+  core: bool('核心部位', { hint: '摧毀即擊敗' }),
+  actions: tags('對應行動'),
+  loot: tags('摧毀後掉落'),
+}, { title: 'name' });
+
+const MOB = obj({
+  id: id(),
+  name: text('名稱'),
+  cat: select('分類', ['敵對生物', '中立生物', '路人']),
+  region: text('出沒區域'),
+  time: select('時段', ['白晝', '黑夜', '不限']),
+  rarity: select('稀有度', ['常見', '少見', '罕見']),
+  group: text('群體數量', { hint: '例：3–6' }),
+  summary: long('概要'),
+  notes: long('備註'),
+  min: stats('能力下限'),
+  max: stats('能力上限'),
+  behavior: long('行為邏輯', { hint: '邏輯樹：依自身部位、玩家部位、距離決定行動' }),
+  parts: list('身體部位', PART),
+}, { title: 'name', subtitle: 'cat' });
+
+const REL = obj({
+  id: id(),
+  from: ref('從', 'chars'),
+  to: ref('到', 'chars'),
+  dir: select('方向', ['one', 'two'], { labels: { one: '單向', two: '雙向' } }),
+  text: long('from 對 to'),
+  back: long('to 對 from', { hint: '雙向且留空 = 同上' }),
+});
+
+const LORE = obj({
+  id: id(),
+  title: text('標題'),
+  text: long('內容'),
+  keys: tags('觸發關鍵字', { hint: '留空 = 每次都放進提示；有值 = 對話命中才放（Lorebook）' }),
+}, { title: 'title' });
+
+const SECRET = obj({
+  id: id(),
+  title: text('標題', { hint: '只給編輯器顯示' }),
+  text: long('內容'),
+}, { title: 'title' });
+
+const NUMBER = obj({
+  id: id(),
+  label: text('說明'),
+  value: num('值'),
+  unit: text('單位'),
+}, { title: 'label' });
+
+const AXIS = obj({ id: id(), name: text('名稱'), noAvg: bool('不計入平均') }, { title: 'name' });
+const STANCE_AXIS = obj({ id: id(), left: text('負向（左）'), right: text('正向（右）') }, { title: 'left' });
+
+export const ROOT = obj({
+  chars: list('角色', CHAR, { icon: 'person' }),
+  mobs: list('生物', MOB, { icon: 'pets' }),
+  rels: list('關係', REL, { icon: 'hub' }),
+  lore: list('世界觀', LORE, { icon: 'menu_book', hint: '一般人知道的設定' }),
+  secrets: list('秘密', SECRET, { icon: 'key', hint: '只有 knows 包含它的角色會拿到' }),
+  numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用；文件用 <!--n:id-->值<!--/n-->' }),
+  axes: list('能力軸', AXIS, { group: 'settings' }),
+  stanceAxes: list('立場軸', STANCE_AXIS, { group: 'settings' }),
+  places: list('地點', text('地點'), { group: 'settings' }),
+  rules: list('演出規則', long('規則'), { group: 'settings', hint: '每條都放進所有 NPC 提示的最前面' }),
+});
+
+// 依路徑段取得 schema 節點。段可以是 id、index 或欄位名。
+export function schemaAt(segs) {
+  let n = ROOT;
+  for (const s of segs) {
+    if (!n) return null;
+    if (n.type === 'object') n = n.fields[s];
+    else if (n.type === 'list') n = n.item;
+    else if (n.type === 'stats' || n.type === 'stance') n = { type: 'int', label: s, min: n.min, max: n.max };
+    else if (n.type === 'tags' || n.type === 'lines' || n.type === 'refs') n = { type: 'text', label: s };
+    else return null;
+  }
+  return n;
+}
+
+// 新項目的預設值。doc 用來補 stats / stance 的鍵。
+export function defaultFor(n, doc) {
+  switch (n.type) {
+    case 'object': return Object.fromEntries(Object.entries(n.fields).map(([k, f]) => [k, defaultFor(f, doc)]));
+    case 'list': case 'tags': case 'lines': case 'refs': return [];
+    case 'int': return n.min ?? 0;
+    case 'number': return 0;
+    case 'bool': return false;
+    case 'select': return n.options[0];
+    case 'ref': { const x = doc?.[n.to]?.[0]; return (x && typeof x === 'object' ? x.id : x) ?? ''; }
+    case 'stats': return Object.fromEntries((doc?.[n.keysFrom] ?? []).map(a => [a.id, STAT_DEFAULT]));
+    case 'stance': return Object.fromEntries((doc?.[n.keysFrom] ?? []).map(a => [a.id, 0]));
+    default: return '';
+  }
+}
+
+// 哪些欄位引用哪個集合：rename / rm 時用來更新或檢查引用。
+// 回傳 [{coll, field, kind}]，kind: ref | refs | keys
+export function refFields(target) {
+  const out = [];
+  for (const [coll, ln] of Object.entries(ROOT.fields)) {
+    if (ln.item.type !== 'object') continue;
+    for (const [field, f] of Object.entries(ln.item.fields)) {
+      if ((f.type === 'ref' || f.type === 'refs') && f.to === target) out.push({ coll, field, kind: f.type });
+      if ((f.type === 'stats' || f.type === 'stance') && f.keysFrom === target) out.push({ coll, field, kind: 'keys' });
+    }
+  }
+  return out;
+}
+
+// 給 `cast schema` 與 agent 看的精簡描述
+export function describe(n = ROOT) {
+  switch (n.type) {
+    case 'object': return Object.fromEntries(Object.entries(n.fields).map(([k, f]) => [k, describe(f)]));
+    case 'list': return [describe(n.item)];
+    default: {
+      let s = n.type;
+      if (n.options) s += `(${n.options.join('|')})`;
+      if (n.to) s += `→${n.to}`;
+      if (n.keysFrom) s += `{${n.keysFrom}: ${n.min}..${n.max}}`;
+      if (n.min !== undefined && n.type === 'int') s += ` ${n.min}..${n.max}`;
+      if (n.prompt === false) s += ' [不進提示]';
+      return `${s} — ${n.label}${n.hint ? '：' + n.hint : ''}`;
+    }
+  }
+}

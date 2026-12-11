@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cast editor</title>
+<link rel="stylesheet" href="/web/colors.css">
+<link rel="stylesheet" href="/web/md3.css">
+</head>
+<body>
+<header class="bar">
+  <span class="title-l">cast</span>
+  <span class="file" id="file"></span>
+  <span class="sync" id="sync" title="即時同步"></span>
+  <span class="grow"></span>
+  <button class="icon-btn st" id="undo" title="復原（Ctrl+Z）"></button>
+</header>
+<nav class="rail" id="rail"></nav>
+<main id="main">
+  <section class="pane list" id="list"></section>
+  <section class="pane detail" id="detail"></section>
+</main>
+<dialog id="dlg"></dialog>
+<div id="snack" role="status"></div>
+<script type="module" src="/web/app.js"></script>
+</body>
+</html>

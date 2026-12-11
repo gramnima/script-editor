@@ -1,0 +1,501 @@
+// 網頁編輯器。表單全部由 schema 產生；寫入一律送 op 給 server（與 CLI 同一條路），
+// server 寫檔後經 SSE 推回，所以 agent 用 CLI 改的東西會即時出現在這裡。
+import { ROOT, GRADES } from '/src/schema.js';
+import { apply, validate, refsTo, get, idsOf } from '/src/model.js';
+import { buildPrompt, loreHit } from '/src/prompt.js';
+import { ICONS } from '/web/icons.js';
+
+// ---------- DOM 小工具 ----------
+const $ = s => document.querySelector(s);
+const svg = n => { const t = document.createElement('template'); t.innerHTML = `<svg class="i" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`; return t.content.firstChild; };
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+const iconBtn = (name, title, onclick, cls = '') => h('button', { class: `icon-btn st ${cls}`, title, 'aria-label': title, onclick }, svg(name));
+let snackT;
+function snack(msg) { const s = $('#snack'); s.textContent = msg; s.classList.add('show'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('show'), 4000); }
+
+function dialog(title, body, actions) {
+  const d = $('#dlg');
+  d.replaceChildren(h('h2', {}, title), body ?? '', h('div', { class: 'actions' },
+    actions.map(a => h('button', { class: `btn st ${a.cls ?? 'text'}`, onclick: () => d.close(a.value) }, a.label))));
+  d.returnValue = '';
+  d.showModal();
+  return new Promise(r => { d.onclose = () => r(d.returnValue || null); });
+}
+async function askText(title, label, init = '') {
+  const inp = h('input', { value: init, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) $('#dlg').close('ok'); } });
+  const p = dialog(title, h('label', { class: 'tf' }, h('span', { class: 'lab' }, label), inp), [{ label: '取消', value: '' }, { label: '確定', value: 'ok', cls: 'filled' }]);
+  inp.focus(); inp.select();
+  return (await p) === 'ok' ? inp.value.trim() : null;
+}
+
+// ---------- 狀態 ----------
+const VIEWS = [
+  ...Object.entries(ROOT.fields).filter(([, n]) => !n.group).map(([key, n]) => ({ key, label: n.label, icon: n.icon })),
+  { key: 'settings', label: '設定', icon: 'tune' },
+];
+const S = { doc: null, rev: null, view: 'chars', sel: null, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
+const pending = new Map(); // path → { timer, value }：尚未送出的輸入
+
+// ---------- 與 server 溝通 ----------
+async function send(op) {
+  const r = await fetch('/api/op', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(op) });
+  const j = await r.json();
+  if (!r.ok) {
+    S.serverErrors = j.errors ?? [];
+    snack([j.error, ...(j.errors ?? []).slice(0, 4).map(e => `${e.path}：${e.msg}`)].join('\n'));
+    await reload();
+    return null;
+  }
+  S.serverErrors = [];
+  S.rev = j.rev;
+  return j;
+}
+async function reload() {
+  const j = await (await fetch('/api/doc')).json();
+  S.doc = j.doc; S.rev = j.rev;
+  $('#file').textContent = j.file;
+  for (const [path, p] of pending) try { apply(S.doc, { op: 'set', path, value: p.value }); } catch {}
+}
+// 欄位輸入：先改本地、延遲送出；change / blur 時立即送出
+function save(path, value, delay = 400) {
+  try { apply(S.doc, { op: 'set', path, value }); } catch {}
+  const p = pending.get(path);
+  if (p) clearTimeout(p.timer);
+  const go = () => { pending.delete(path); send({ op: 'set', path, value }); };
+  if (delay === 0) go(); else pending.set(path, { value, timer: setTimeout(go, delay) });
+  renderList(); renderRail();
+}
+// 結構性 op（add / rm / mv）：等 server 回應再重新載入
+async function structural(op) {
+  const r = await send(op);
+  if (r) await reload();
+  return r;
+}
+
+// ---------- 路由 ----------
+function nav(view, sel = null) { location.hash = sel ? `${view}/${sel}` : view; }
+function readHash() {
+  const [v, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/');
+  S.view = VIEWS.some(x => x.key === v) ? v : 'chars';
+  S.sel = rest.join('/') || null;
+}
+window.addEventListener('hashchange', () => { readHash(); S.tab = 'card'; render(true); });
+
+// ---------- 顯示用 ----------
+const charName = id => S.doc.chars.find(c => c.id === id)?.name ?? id;
+function titleOf(coll, x) {
+  if (coll === 'rels') return `${charName(x.from)} ${x.dir === 'two' ? '⇄' : '→'} ${charName(x.to)}`;
+  const t = ROOT.fields[coll].item.title;
+  return (t && x[t]) || x.id;
+}
+function subOf(coll, x) {
+  switch (coll) {
+    case 'rels': return x.text || '（未填）';
+    case 'lore': return x.keys.length ? `觸發：${x.keys.join('、')}` : '常駐';
+    case 'secrets': return x.text;
+    case 'numbers': return `{{${x.id}}} = ${x.value} ${x.unit}`;
+    case 'chars': return `${x.role} · ${x.place}`;
+    default: { const s = ROOT.fields[coll].item.subtitle; return s ? x[s] : ''; }
+  }
+}
+const avatarOf = (coll, x) => (x.code || titleOf(coll, x)).slice(0, 2);
+
+// ---------- rail ----------
+function renderRail() {
+  S.errors = validate(S.doc);
+  const rail = $('#rail');
+  rail.replaceChildren(
+    ...VIEWS.map(v => h('button', { class: 'rail-item', 'aria-current': String(S.view === v.key), onclick: () => nav(v.key) },
+      h('span', { class: 'ind' }, svg(v.icon)), v.label)),
+    h('span', { class: 'spacer' }),
+    h('button', { class: 'rail-item', title: '驗證結果', onclick: showErrors },
+      h('span', { class: 'ind' }, svg('visibility'), S.errors.length ? h('span', { class: 'badge' }, S.errors.length) : null), '檢查'),
+  );
+}
+function showErrors() {
+  const body = S.errors.length
+    ? h('div', { class: 'err-list' }, S.errors.map(e => h('button', { class: 'st', onclick: () => { $('#dlg').close(); gotoPath(e.path); } }, h('code', {}, e.path), h('div', {}, e.msg))))
+    : h('p', { class: 'muted' }, '沒有錯誤。');
+  dialog(`驗證：${S.errors.length} 個問題`, body, [{ label: '關閉', value: '' }]);
+}
+function gotoPath(p) {
+  const [coll, id] = p.split('/');
+  if (ROOT.fields[coll]?.group) nav('settings'); else nav(coll, id);
+}
+
+// ---------- list pane ----------
+function renderList() {
+  const pane = $('#list');
+  $('#main').classList.toggle('single', S.view === 'settings');
+  if (S.view === 'settings') { pane.replaceChildren(); return; }
+  const coll = S.view, n = ROOT.fields[coll];
+  const q = S.q.toLowerCase();
+  const items = S.doc[coll].filter(x => !q || JSON.stringify(x).toLowerCase().includes(q) || titleOf(coll, x).toLowerCase().includes(q));
+  let search = pane.querySelector('.search input');
+  if (!search) {
+    search = h('input', { placeholder: `搜尋${n.label}`, value: S.q, oninput: e => { S.q = e.target.value; renderList(); } });
+    pane.replaceChildren(
+      h('div', { class: 'search' }, svg('search'), search, h('kbd', {}, '/')),
+      h('div', { class: 'items', role: 'listbox' }),
+      h('button', { class: 'fab st', onclick: addItem }, svg('add'), `新增${n.label}`),
+    );
+  }
+  search.placeholder = `搜尋${n.label}`;
+  pane.querySelector('.fab').lastChild.textContent = `新增${n.label}`;
+  const box = pane.querySelector('.items');
+  box.replaceChildren(...(items.length ? items.map(x => h('div', {
+    class: 'li st', role: 'option', tabindex: 0, 'aria-selected': String(x.id === S.sel),
+    onclick: () => nav(coll, x.id), onkeydown: e => { if (e.key === 'Enter') nav(coll, x.id); },
+  },
+    coll === 'rels' ? null : h('span', { class: 'avatar' }, avatarOf(coll, x)),
+    h('div', { class: 'txt' }, h('div', { class: 'title-s' }, titleOf(coll, x)), h('div', { class: 'sub body-s' }, subOf(coll, x))),
+  )) : [h('div', { class: 'empty' }, q ? '沒有符合的項目' : '還沒有項目')]));
+}
+
+async function addItem() {
+  const coll = S.view;
+  const t = ROOT.fields[coll].item.title;
+  let value = t ? { [t]: `新${ROOT.fields[coll].label}` } : {};
+  if (coll === 'rels') {
+    const ids = idsOf(S.doc, 'chars');
+    value = { from: S.sel && S.doc.chars.some(c => c.id === S.sel) ? S.sel : ids[0], to: ids[1] ?? ids[0], dir: 'two' };
+  }
+  const r = await structural({ op: 'add', path: coll, value });
+  if (r) { nav(coll, r.id); requestAnimationFrame(() => document.querySelector('#detail input')?.focus()); }
+}
+
+// ---------- detail pane ----------
+// 有欄位正在編輯（含輸入法組字中）時不重畫，等離開詳情區再畫
+function renderDetail(force = false) {
+  const d = $('#detail');
+  const a = document.activeElement;
+  if (!force && d.contains(a) && a.matches('input, textarea, select')) { S.stale = true; return; }
+  S.stale = false;
+  const fk = d.contains(a) ? a.dataset.fk : null;
+  const sel = fk && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const y = d.scrollTop;
+  d.replaceChildren(...detailView());
+  d.scrollTop = y;
+  markErrors();
+  if (fk) {
+    const el = d.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+    if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(...sel); } catch {} }
+  }
+}
+$('#detail').addEventListener('focusout', e => { if (S.stale && !$('#detail').contains(e.relatedTarget)) setTimeout(() => S.stale && renderDetail(), 0); });
+
+function markErrors() {
+  const d = $('#detail');
+  for (const e of [...S.errors, ...S.serverErrors]) {
+    const segs = e.path.split('/');
+    for (let i = segs.length; i > 1; i--) {
+      const el = d.querySelector(`[data-path="${CSS.escape(segs.slice(0, i).join('/'))}"]`);
+      if (el) { el.classList.add('err'); const sup = el.querySelector(':scope > .sup'); if (sup) sup.textContent = e.msg; else el.append(h('span', { class: 'sup' }, e.msg)); break; }
+    }
+  }
+}
+
+const GROUPS = {
+  chars: [
+    ['基本', ['code', 'name', 'role', 'place', 'summary']],
+    ['角色卡（給 LLM）', ['persona', 'voice', 'examples', 'goal', 'flaw', 'likes', 'dislikes', 'notes']],
+    ['立場', ['stanceLabel', 'stance']],
+    ['能力', ['stats']],
+    ['秘密', ['knows', 'guard']],
+    ['關係', ['@rels']],
+    ['設計備註', ['devNotes']],
+  ],
+  mobs: [
+    ['基本', ['name', 'cat', 'region', 'time', 'rarity', 'group', 'summary', 'notes']],
+    ['能力範圍', ['min', 'max']],
+    ['戰鬥', ['behavior', 'parts']],
+  ],
+};
+const WIDE = new Set(['longtext', 'tags', 'lines', 'refs', 'stats', 'stance', 'list']);
+
+function detailView() {
+  if (S.view === 'settings') return settingsView();
+  const coll = S.view, n = ROOT.fields[coll];
+  const item = S.doc[coll].find(x => x.id === S.sel);
+  if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
+  const base = `${coll}/${item.id}`;
+
+  const head = h('div', { class: 'dhead' },
+    coll === 'rels' ? null : h('span', { class: 'avatar' }, avatarOf(coll, item)),
+    h('div', { class: 'grow' },
+      h('div', { class: 'headline-s' }, titleOf(coll, item)),
+      h('div', { class: 'row' }, h('button', { class: 'id-chip st', title: '改 id（會更新所有引用）', onclick: () => renameItem(coll, item.id) }, item.id), h('span', { class: 'body-s muted' }, subOf(coll, item)))),
+    iconBtn('content_copy', '複製 CLI 路徑', () => { navigator.clipboard?.writeText(base); snack(`已複製：${base}`); }),
+    iconBtn('delete', '刪除', () => removeItem(coll, item)),
+  );
+  const out = [head];
+  if (coll === 'chars') {
+    out.push(h('div', { class: 'tabs', role: 'tablist' }, [['card', '角色卡'], ['prompt', '提示預覽']].map(([k, l]) =>
+      h('button', { class: 'tab st', role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderDetail(true); } }, l))));
+    if (S.tab === 'prompt') return [...out, promptView(item)];
+  }
+  const groups = GROUPS[coll] ?? [['', Object.keys(n.item.fields).filter(k => k !== 'id')]];
+  for (const [title, keys] of groups) {
+    out.push(h('section', { class: 'card' }, title ? h('h3', {}, title) : null,
+      h('div', { class: 'grid' }, keys.map(k => k === '@rels' ? relsOf(item) : field(n.item.fields[k], `${base}/${k}`, item[k])))));
+  }
+  return out;
+}
+
+async function renameItem(coll, id) {
+  const to = await askText('改 id', `新的 id（英數、_、-）。所有引用 ${coll}/${id} 的地方會一起更新`, id);
+  if (!to || to === id) return;
+  if (await structural({ op: 'mv', path: `${coll}/${id}`, to })) nav(coll, to);
+}
+async function removeItem(coll, item) {
+  const used = refsTo(S.doc, coll, item.id);
+  const body = h('div', {}, h('p', {}, `刪除「${titleOf(coll, item)}」？可用右上角復原。`),
+    used.length ? h('div', {}, h('p', { class: 'muted' }, '以下引用會一併清除（關係會整筆刪掉）：'), h('div', { class: 'err-list' }, used.map(u => h('code', {}, u.path)))) : null);
+  if (await dialog('刪除', body, [{ label: '取消', value: '' }, { label: '刪除', value: 'ok', cls: 'filled' }]) !== 'ok') return;
+  if (await structural({ op: 'rm', path: `${coll}/${item.id}`, cascade: true })) nav(coll);
+}
+
+function relsOf(c) {
+  const rows = S.doc.rels.filter(r => r.from === c.id || r.to === c.id).map(r => {
+    const other = r.from === c.id ? r.to : r.from;
+    const outgoing = r.from === c.id;
+    const txt = outgoing ? r.text : (r.dir === 'two' ? (r.back || r.text) : r.text);
+    const arrow = r.dir === 'two' ? '⇄' : outgoing ? '→' : '←';
+    return h('div', { class: 'rel-row st', onclick: () => nav('rels', r.id) },
+      h('span', { class: 'avatar' }, avatarOf('chars', S.doc.chars.find(x => x.id === other) ?? { id: other })),
+      h('div', { class: 'grow' }, h('div', { class: 'title-s' }, `${arrow} ${charName(other)}`), h('div', { class: 'body-s muted' }, txt || '（未填）')));
+  });
+  return h('div', { class: 'wide stack' }, rows.length ? rows : h('span', { class: 'muted' }, '沒有關係'),
+    h('div', {}, h('button', { class: 'btn tonal has-icon st', onclick: async () => {
+      const r = await structural({ op: 'add', path: 'rels', value: { from: c.id, to: S.doc.chars.find(x => x.id !== c.id)?.id ?? c.id, dir: 'two' } });
+      if (r) nav('rels', r.id);
+    } }, svg('add'), '新增關係')));
+}
+
+// ---------- 欄位 ----------
+function wrap(n, path, control, extraCls = '') {
+  return h('label', { class: `tf ${WIDE.has(n.type) ? 'wide' : ''} ${extraCls}`, 'data-path': path },
+    h('span', { class: 'lab' }, n.label), control, n.hint ? h('span', { class: 'sup' }, n.hint) : null);
+}
+const current = path => structuredClone(get(S.doc, path));
+
+function field(n, path, value) {
+  switch (n.type) {
+    case 'text': case 'id':
+      return wrap(n, path, h('input', { value, 'data-fk': path, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
+    case 'longtext':
+      return wrap(n, path, h('textarea', { value, 'data-fk': path, rows: 3, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
+    case 'number': case 'int':
+      return wrap(n, path, h('input', { type: 'number', value, min: n.min, max: n.max, step: n.type === 'int' ? 1 : 'any', 'data-fk': path,
+        onchange: e => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) save(path, v, 0); } }));
+    case 'select':
+      return wrap(n, path, h('select', { 'data-fk': path, onchange: e => save(path, e.target.value, 0) },
+        n.options.map(o => h('option', { value: o, selected: o === value }, n.labels?.[o] ?? o))));
+    case 'ref': {
+      const items = S.doc[n.to];
+      return wrap(n, path, h('select', { 'data-fk': path, onchange: e => save(path, e.target.value, 0) },
+        items.map(x => { const id = typeof x === 'object' ? x.id : x; return h('option', { value: id, selected: id === value }, typeof x === 'object' ? `${titleOf(n.to, x)}（${id}）` : x); })));
+    }
+    case 'bool':
+      return h('label', { class: 'switch', 'data-path': path }, h('input', { type: 'checkbox', role: 'switch', checked: value, onchange: e => save(path, e.target.checked, 0) }), h('span', {}, n.label, n.hint ? h('span', { class: 'body-s muted' }, `（${n.hint}）`) : null));
+    case 'tags': return wrap(n, path, tagsInput(path, value), 'wide');
+    case 'lines': return wrap(n, path, linesInput(path, value), 'wide');
+    case 'refs': return wrap(n, path, h('div', { class: 'chips' }, S.doc[n.to].map(t => {
+      const on = value.includes(t.id);
+      return h('button', { type: 'button', class: 'chip filter st', 'aria-pressed': String(on), title: t.text ?? '',
+        onclick: e => { e.preventDefault(); save(path, on ? value.filter(x => x !== t.id) : [...value, t.id], 0); renderDetail(true); } },
+      on ? svg('check') : null, titleOf(n.to, t));
+    })), 'wide');
+    case 'stats': return wrap(n, path, slidersStats(n, path, value), 'wide');
+    case 'stance': return wrap(n, path, slidersStance(n, path, value), 'wide');
+    case 'list': return wrap(n, path, subList(n, path, value), 'wide');
+  }
+  return h('span', {}, `未支援的欄位：${n.type}`);
+}
+
+function tagsInput(path, value) {
+  const fk = `${path}:in`;
+  const commit = (inp) => {
+    const v = inp.value.trim();
+    if (!v) return;
+    const arr = current(path);
+    if (!arr.includes(v)) save(path, [...arr, v], 0);
+    inp.value = '';
+    renderDetail(true);
+  };
+  const inp = h('input', { 'data-fk': fk, placeholder: '輸入後按 Enter',
+    onkeydown: e => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commit(e.target); }
+      else if (e.key === 'Backspace' && !e.target.value && value.length) { save(path, value.slice(0, -1), 0); renderDetail(true); }
+    },
+    onchange: e => { if (e.target.value.trim()) commit(e.target); },
+  });
+  return h('div', { class: 'chipbox', onclick: e => { if (e.target.classList.contains('chipbox')) inp.focus(); } },
+    value.map((t, i) => h('span', { class: 'chip' }, t, h('button', { type: 'button', class: 'x', title: '移除', onclick: e => { e.preventDefault(); save(path, value.filter((_, j) => j !== i), 0); renderDetail(true); } }, svg('close')))),
+    inp);
+}
+
+function linesInput(path, value) {
+  return h('div', { class: 'stack' },
+    value.map((t, i) => h('div', { class: 'sub-item' },
+      h('textarea', { class: 'grow', rows: 1, value: t, 'data-fk': `${path}:${i}`,
+        style: 'min-height:48px;border:1px solid var(--md-sys-color-outline);border-radius:4px;padding:12px 16px;background:none;color:inherit;font:inherit;font-size:16px;field-sizing:content;width:100%',
+        oninput: e => { const a = current(path); a[i] = e.target.value; save(path, a); },
+        onchange: e => { const a = current(path); a[i] = e.target.value; save(path, a, 0); } }),
+      iconBtn('delete', '移除這行', e => { e.preventDefault(); save(path, current(path).filter((_, j) => j !== i), 0); renderDetail(true); }))),
+    h('div', {}, h('button', { type: 'button', class: 'btn text has-icon st', onclick: e => {
+      e.preventDefault(); save(path, [...current(path), ''], 0); renderDetail(true);
+      requestAnimationFrame(() => document.querySelector(`[data-fk="${CSS.escape(`${path}:${value.length}`)}"]`)?.focus());
+    } }, svg('add'), '新增一行')));
+}
+
+function slidersStats(n, path, value) {
+  return h('div', { class: 'sliders' }, S.doc[n.keysFrom].flatMap(a => {
+    const p = `${path}/${a.id}`;
+    const val = h('span', { class: 'val' }, GRADES[value[a.id] - 1] ?? '?');
+    return [
+      h('span', {}, a.name, a.noAvg ? h('span', { class: 'body-s muted' }, '（不計平均）') : null),
+      h('input', { type: 'range', min: n.min, max: n.max, step: 1, value: value[a.id] ?? n.min, 'data-path': p, 'aria-label': a.name,
+        oninput: e => { val.textContent = GRADES[e.target.value - 1]; try { apply(S.doc, { op: 'set', path: p, value: +e.target.value }); } catch {} },
+        onchange: e => save(p, +e.target.value, 0) }),
+      val,
+    ];
+  }));
+}
+function slidersStance(n, path, value) {
+  const fmt = v => (v > 0 ? `+${v}` : String(v));
+  return h('div', { class: 'sliders stance' }, S.doc[n.keysFrom].flatMap(a => {
+    const p = `${path}/${a.id}`;
+    const val = h('span', { class: 'val' }, fmt(value[a.id] ?? 0));
+    return [
+      h('span', { class: 'end' }, a.left),
+      h('input', { type: 'range', min: n.min, max: n.max, step: 1, value: value[a.id] ?? 0, 'data-path': p, 'aria-label': `${a.left}／${a.right}`,
+        oninput: e => { val.textContent = fmt(+e.target.value); },
+        onchange: e => save(p, +e.target.value, 0) }),
+      h('span', {}, a.right), val,
+    ];
+  }));
+}
+function subList(n, path, value) {
+  const fields = Object.entries(n.item.fields).filter(([k]) => k !== 'id');
+  return h('div', { class: 'stack' },
+    value.length ? value.map(x => h('div', { class: 'sub-card' },
+      h('div', { class: 'grid grow', style: 'flex:1' }, fields.map(([k, f]) => field(f, `${path}/${x.id}/${k}`, x[k]))),
+      iconBtn('delete', '刪除', async e => { e.preventDefault(); if (await structural({ op: 'rm', path: `${path}/${x.id}` })) renderDetail(true); }))) : h('span', { class: 'muted' }, '尚無'),
+    h('div', {}, h('button', { type: 'button', class: 'btn tonal has-icon st', onclick: async e => {
+      e.preventDefault(); if (await structural({ op: 'add', path })) renderDetail(true);
+    } }, svg('add'), `新增${n.label}`)));
+}
+
+// ---------- 提示預覽 ----------
+function promptView(c) {
+  const out = h('div', { class: 'stack' });
+  const pre = h('pre', { class: 'prompt' });
+  const meta = h('div', { class: 'row' });
+  const cmd = h('code', { class: 'cmd' });
+  const update = () => {
+    const r = buildPrompt(S.doc, c.id, { context: S.ctx });
+    pre.textContent = r.text;
+    meta.replaceChildren(
+      h('span', { class: 'label-l' }, `${r.text.length} 字`),
+      h('span', { class: 'body-s muted' }, `lore ${r.used.lore.length}／${S.doc.lore.length}`),
+      ...r.used.lore.filter(x => x.hit === 'keyed').map(x => h('span', { class: 'chip filter', 'aria-pressed': 'true' }, `觸發：${titleOf('lore', S.doc.lore.find(l => l.id === x.id))}`)),
+      h('span', { class: 'body-s muted' }, `秘密 ${r.used.secrets.length}`),
+      r.missing.length ? h('span', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `未定義的數字：${r.missing.join(', ')}`) : null,
+      h('span', { style: 'flex:1' }),
+      h('button', { class: 'btn tonal has-icon st', onclick: () => { navigator.clipboard?.writeText(r.text); snack('已複製提示'); } }, svg('content_copy'), '複製'),
+    );
+    cmd.textContent = `cast prompt ${c.id}${S.ctx ? ` --context ${JSON.stringify(S.ctx)}` : ''}`;
+  };
+  update();
+  const keyed = S.doc.lore.filter(l => l.keys.length);
+  out.append(
+    h('label', { class: 'tf' }, h('span', { class: 'lab' }, '模擬對話內容（觸發有關鍵字的 lore）'),
+      h('input', { value: S.ctx, 'data-fk': 'ctx', placeholder: keyed.length ? `關鍵字：${keyed.flatMap(l => l.keys).join('、')}` : '目前沒有設定關鍵字的 lore', oninput: e => { S.ctx = e.target.value; update(); } })),
+    meta, pre, h('div', { class: 'body-s muted' }, 'agent / 遊戲端用同一個 builder：'), cmd,
+  );
+  return out;
+}
+
+// ---------- 設定頁 ----------
+function settingsView() {
+  const objRows = (coll, keys) => {
+    const n = ROOT.fields[coll];
+    return h('section', { class: 'card' }, h('h3', {}, n.label), n.hint ? h('p', { class: 'hint body-s muted' }, n.hint) : null,
+      h('div', { class: 'stack' }, S.doc[coll].map(x => h('div', { class: 'row', style: 'align-items:flex-start' },
+        h('button', { class: 'id-chip st', style: 'margin-top:28px', title: '改 id（會更新引用）', onclick: () => renameItem(coll, x.id) }, x.id),
+        keys.map(k => h('div', { style: 'flex:1;min-width:160px' }, field(n.item.fields[k], `${coll}/${x.id}/${k}`, x[k]))),
+        iconBtn('delete', '刪除', () => removeItem(coll, x), 'sm'))),
+      h('div', {}, h('button', { class: 'btn tonal has-icon st', onclick: async () => {
+        const id = await askText(`新增${n.label}`, 'id（英數、_、-）');
+        if (id && await structural({ op: 'add', path: coll, value: { id } })) renderDetail(true);
+      } }, svg('add'), `新增${n.label}`))));
+  };
+  const places = h('section', { class: 'card' }, h('h3', {}, '地點'), h('p', { class: 'hint body-s muted' }, '改名會同步更新所有角色的所在地'),
+    h('div', { class: 'chips' }, S.doc.places.map(p => h('span', { class: 'chip' },
+      h('button', { class: 'x', style: 'width:auto', title: '改名', onclick: async () => {
+        const to = await askText('地點改名', '新名稱', p);
+        if (to && to !== p && await structural({ op: 'mv', path: `places/${p}`, to })) renderDetail(true);
+      } }, p),
+      h('button', { class: 'x', title: '刪除', onclick: async () => {
+        const used = refsTo(S.doc, 'places', p);
+        if (used.length) return snack(`還有 ${used.length} 個角色在「${p}」：${used.map(u => u.item).join(', ')}`);
+        if (await structural({ op: 'rm', path: `places/${p}` })) renderDetail(true);
+      } }, svg('close')))),
+      h('button', { class: 'btn text has-icon st', onclick: async () => {
+        const v = await askText('新增地點', '名稱');
+        if (v && await structural({ op: 'add', path: 'places', value: v })) renderDetail(true);
+      } }, svg('add'), '新增')));
+  const rules = h('section', { class: 'card' }, h('h3', {}, ROOT.fields.rules.label), h('p', { class: 'hint body-s muted' }, ROOT.fields.rules.hint),
+    linesInput('rules', S.doc.rules));
+  return [h('div', { class: 'headline-s', style: 'margin-bottom:24px' }, '設定'),
+    objRows('axes', ['name', 'noAvg']), objRows('stanceAxes', ['left', 'right']), places, rules];
+}
+
+// ---------- 啟動 ----------
+function render(force = false) { renderRail(); renderList(); renderDetail(force); }
+
+$('#undo').append(svg('undo'));
+$('#undo').onclick = undo;
+async function undo() {
+  const r = await fetch('/api/undo', { method: 'POST' });
+  const j = await r.json();
+  if (!r.ok) return snack(j.error);
+  await reload(); render(true); snack(`已復原（剩 ${j.left} 步）`);
+}
+
+document.addEventListener('keydown', e => {
+  const typing = e.target.matches('input, textarea, select');
+  if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key === 'k')) { e.preventDefault(); $('#list .search input')?.focus(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !typing) { e.preventDefault(); undo(); }
+  else if (e.altKey && e.key.toLowerCase() === 'n' && S.view !== 'settings') { e.preventDefault(); addItem(); }
+  else if (e.key === 'Escape' && typing && e.target.closest('.search')) { e.target.value = ''; S.q = ''; renderList(); e.target.blur(); }
+});
+
+const es = new EventSource('/api/events');
+es.onopen = () => $('#sync').classList.add('on');
+es.onerror = () => $('#sync').classList.remove('on');
+es.onmessage = e => {
+  const { doc, rev } = JSON.parse(e.data);
+  if (rev === S.rev) return;
+  S.doc = doc; S.rev = rev;
+  for (const [path, p] of pending) try { apply(S.doc, { op: 'set', path, value: p.value }); } catch {}
+  render();
+};
+
+readHash();
+await reload();
+render(true);

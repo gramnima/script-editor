@@ -1,10 +1,10 @@
 {
-  "name": "script-editor",
+  "name": "cast-editor",
   "version": "0.1.0",
   "private": true,
-  "description": "TRPG / roguelike 劇本編輯器：世界觀、角色、線索單一資料來源，自動切割成每位玩家的個人劇本",
-  "scripts": {
-    "test": "node --test test/*.test.js"
-  },
-  "license": "MIT"
+  "type": "module",
+  "description": "角色卡 / 世界觀編輯器（web + CLI）",
+  "bin": { "cast": "bin/cast.js" },
+  "scripts": { "serve": "node bin/cast.js serve" },
+  "engines": { "node": ">=20" }
 }
