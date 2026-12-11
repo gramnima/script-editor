@@ -1,0 +1,10 @@
+{
+  "name": "script-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TRPG / roguelike 劇本編輯器：世界觀、角色、線索單一資料來源，自動切割成每位玩家的個人劇本",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}
