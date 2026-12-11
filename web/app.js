@@ -1,7 +1,7 @@
 // 網頁編輯器。表單全部由 schema 產生；寫入一律送 op 給 server（與 CLI 同一條路），
 // server 寫檔後經 SSE 推回，所以 agent 用 CLI 改的東西會即時出現在這裡。
 import { ROOT, GRADES } from '/src/schema.js';
-import { apply, validate, refsTo, get, idsOf } from '/src/model.js';
+import { apply, validate, refsTo, get, idsOf, shortestPath } from '/src/model.js';
 import { buildPrompt, loreHit, expandNumbers } from '/src/prompt.js';
 import { ICONS } from '/web/icons.js';
 
@@ -45,7 +45,7 @@ const VIEWS = [
   ...Object.entries(ROOT.fields).filter(([, n]) => !n.group).map(([key, n]) => ({ key, label: n.label, icon: n.icon })),
   { key: 'settings', label: '設定', icon: 'tune' },
 ];
-const S = { doc: null, rev: null, view: 'chars', sel: null, focus: null, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
+const S = { doc: null, rev: null, view: 'chars', sel: null, edge: null, trip: { from: null, to: null }, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
 const pending = new Map(); // path → { timer, value }：尚未送出的輸入
 
 // ---------- 與 server 溝通 ----------
@@ -85,24 +85,44 @@ async function structural(op) {
 }
 
 // ---------- 路由 ----------
-function nav(view, sel = null) { location.hash = sel ? `${view}/${sel}` : view; }
+// 同一個 hash 不會觸發 hashchange（例如刪掉目標下的一條邊後回到目標），直接重畫
+function nav(view, sel = null) {
+  const to = sel ? `${view}/${sel}` : view;
+  if (decodeURIComponent(location.hash.slice(1)) === to) render(true); else location.hash = to;
+}
 function readHash() {
   const [v, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/');
   S.view = VIEWS.some(x => x.key === v) ? v : 'chars';
-  S.sel = rest.join('/') || null;
+  S.sel = rest[0] || null;
+  S.edge = rest[1] || null; // 關係 / 地圖頁：#rels/<目標>/<邊>
 }
-window.addEventListener('hashchange', () => { readHash(); S.tab = 'card'; render(true); });
+window.addEventListener('hashchange', () => {
+  readHash(); S.tab = 'card'; render(true);
+  if (S.edge) $(`#detail [data-edge="${CSS.escape(S.edge)}"]`)?.scrollIntoView({ block: 'nearest' });
+});
+
+// 邊類頁面：先選目標（角色 / 地點），再編輯與目標相連的邊
+const EDGE = { rels: 'chars', routes: 'places' };
+const UNIT = { rels: '關係', routes: '路線' };
+const tidOf = x => (typeof x === 'string' ? x : x.id);
+const edgesOf = (coll, id) => S.doc[coll].filter(e => e.from === id || e.to === id);
+// 開一條邊：目標維持目前的（若這條邊連到它），否則用 from
+function navEdge(coll, e, target = S.view === coll ? S.sel : null) {
+  nav(coll, `${target === e.from || target === e.to ? target : e.from}/${e.id}`);
+}
 
 // ---------- 顯示用 ----------
 const charName = id => S.doc.chars.find(c => c.id === id)?.name ?? id;
 function titleOf(coll, x) {
   if (coll === 'rels') return `${charName(x.from)} ${x.dir === 'two' ? '⇄' : '→'} ${charName(x.to)}`;
+  if (coll === 'routes') return `${x.from} — ${x.to}`;
   const t = ROOT.fields[coll].item.title;
   return (t && x[t]) || x.id;
 }
 function subOf(coll, x) {
   switch (coll) {
     case 'rels': return x.text || '（未填）';
+    case 'routes': return `距離 ${x.dist}${x.note ? ` · ${x.note}` : ''}`;
     case 'lore': return x.keys.length ? `觸發：${x.keys.join('、')}` : '常駐';
     case 'secrets': return x.text;
     case 'numbers': return `{{${x.id}}} = ${x.value} ${x.unit}`;
@@ -111,6 +131,7 @@ function subOf(coll, x) {
   }
 }
 const avatarOf = (coll, x) => (x.code || titleOf(coll, x)).slice(0, 2);
+const NO_AVATAR = new Set(['rels', 'routes']); // 標題本身就是「A → B」，不放頭像
 
 // ---------- rail ----------
 function renderRail() {
@@ -132,7 +153,11 @@ function showErrors() {
 }
 function gotoPath(p) {
   const [coll, id] = p.split('/');
-  if (ROOT.fields[coll]?.group) nav('settings'); else nav(coll, id);
+  const g = ROOT.fields[coll]?.group; // 沒有自己頁面的集合：跳到管理它的頁面
+  const e = EDGE[coll] && S.doc[coll].find(x => x.id === id);
+  if (e) navEdge(coll, e, null);
+  else if (g === 'routes') nav('routes', id); // 地點：選為目標
+  else if (g) nav(g); else nav(coll, id);
 }
 
 // ---------- list pane ----------
@@ -140,40 +165,56 @@ function renderList() {
   const pane = $('#list');
   $('#main').classList.toggle('single', S.view === 'settings');
   if (S.view === 'settings') { pane.replaceChildren(); return; }
-  const coll = S.view, n = ROOT.fields[coll];
+  const coll = S.view, n = ROOT.fields[coll], T = EDGE[coll];
   const q = S.q.toLowerCase();
-  const items = S.doc[coll].filter(x => !q || JSON.stringify(x).toLowerCase().includes(q) || titleOf(coll, x).toLowerCase().includes(q));
+  // 邊類頁面的列表是目標（角色 / 地點），附上相連的邊數
+  const rows = T
+    ? S.doc[T].map(x => {
+      const id = tidOf(x), k = edgesOf(coll, id).length;
+      return { id, title: T === 'chars' ? x.name : x, sub: k ? `${k} 條${UNIT[coll]}` : `沒有${UNIT[coll]}`, avatar: T === 'chars' ? avatarOf('chars', x) : x.slice(0, 2), hay: JSON.stringify(x) };
+    })
+    : S.doc[coll].map(x => ({ id: x.id, title: titleOf(coll, x), sub: subOf(coll, x), avatar: NO_AVATAR.has(coll) ? null : avatarOf(coll, x), hay: JSON.stringify(x) }));
+  const items = rows.filter(r => !q || r.hay.toLowerCase().includes(q) || r.title.toLowerCase().includes(q));
+  const what = T ? ROOT.fields[T].label : n.label, fab = coll === 'routes' ? '新增地點' : `新增${n.label}`;
   let search = pane.querySelector('.search input');
   if (!search) {
-    search = h('input', { placeholder: `搜尋${n.label}`, value: S.q, oninput: e => { S.q = e.target.value; renderList(); } });
+    search = h('input', { placeholder: `搜尋${what}`, value: S.q, oninput: e => { S.q = e.target.value; renderList(); } });
     pane.replaceChildren(
       h('div', { class: 'search' }, svg('search'), search, h('kbd', {}, '/')),
       h('div', { class: 'items', role: 'listbox' }),
-      h('button', { class: 'fab st', onclick: addItem }, svg('add'), `新增${n.label}`),
+      h('button', { class: 'fab st', onclick: addItem }, svg('add'), fab),
     );
   }
-  search.placeholder = `搜尋${n.label}`;
-  pane.querySelector('.fab').lastChild.textContent = `新增${n.label}`;
+  search.placeholder = `搜尋${what}`;
+  pane.querySelector('.fab').lastChild.textContent = fab;
   const box = pane.querySelector('.items');
   box.replaceChildren(...(items.length ? items.map(x => h('div', {
     class: 'li st', role: 'option', tabindex: 0, 'aria-selected': String(x.id === S.sel),
     onclick: () => nav(coll, x.id), onkeydown: e => { if (e.key === 'Enter') nav(coll, x.id); },
   },
-    coll === 'rels' ? null : h('span', { class: 'avatar' }, avatarOf(coll, x)),
-    h('div', { class: 'txt' }, h('div', { class: 'title-s' }, titleOf(coll, x)), h('div', { class: 'sub body-s' }, subOf(coll, x))),
+    x.avatar == null ? null : h('span', { class: 'avatar' }, x.avatar),
+    h('div', { class: 'txt' }, h('div', { class: 'title-s' }, x.title), h('div', { class: 'sub body-s' }, x.sub)),
   )) : [h('div', { class: 'empty' }, q ? '沒有符合的項目' : '還沒有項目')]));
 }
 
 async function addItem() {
   const coll = S.view;
   const t = ROOT.fields[coll].item.title;
-  let value = t ? { [t]: `新${ROOT.fields[coll].label}` } : {};
-  if (coll === 'rels') {
-    const ids = idsOf(S.doc, 'chars');
-    value = { from: S.sel && S.doc.chars.some(c => c.id === S.sel) ? S.sel : ids[0], to: ids[1] ?? ids[0], dir: 'two' };
-  }
+  if (coll === 'routes') return addPlace();
+  if (EDGE[coll]) return addEdge(coll);
+  const value = t ? { [t]: `新${ROOT.fields[coll].label}` } : {};
   const r = await structural({ op: 'add', path: coll, value });
   if (r) { nav(coll, r.id); requestAnimationFrame(() => document.querySelector('#detail input')?.focus()); }
+}
+
+// 從目前目標新增一條邊，另一端先填第一個不是自己的
+async function addEdge(coll) {
+  const T = EDGE[coll], ids = idsOf(S.doc, T), from = S.sel;
+  if (!ids.includes(from)) return snack(`先從左側選一個${ROOT.fields[T].label}`);
+  const to = ids.find(x => x !== from);
+  if (to === undefined) return snack(`至少要有兩個${ROOT.fields[T].label}`);
+  const r = await structural({ op: 'add', path: coll, value: coll === 'rels' ? { from, to, dir: 'two' } : { from, to, dist: 1 } });
+  if (r) nav(coll, `${from}/${r.id}`);
 }
 
 // ---------- detail pane ----------
@@ -232,11 +273,23 @@ const GROUPS = {
 const WIDE = new Set(['longtext', 'tags', 'lines', 'refs', 'stats', 'stance', 'list']);
 
 // 最右側欄：預覽與不需要盯著看的東西（寬視窗才有）
-const relSide = item => [relGraph(item?.id ?? null, { focus: S.focus, onPick: id => { S.focus = id; renderDetail(true); } }), relFocus(item?.id ?? null)];
+// 邊類頁面：圖（沒選目標時也有）
+const GRAPH_SIDES = {
+  rels: () => [relGraph(S.edge, { focus: S.sel, onPick: id => nav('rels', id) }), relFocus()],
+  routes: () => {
+    // 改距離時即時重算路徑（.contents 不影響兩張卡片的版面）
+    const box = h('div', { class: 'contents' });
+    const draw = () => box.replaceChildren(mapGraph(), tripCard());
+    draw();
+    sideRefresh = draw;
+    return [box];
+  },
+};
 function sideView() {
   if (!WIDE_MQ.matches || S.view === 'settings') return null;
-  const coll = S.view, item = S.doc[coll].find(x => x.id === S.sel);
-  if (coll === 'rels') return relSide(item);
+  const coll = S.view;
+  if (GRAPH_SIDES[coll]) return GRAPH_SIDES[coll]();
+  const item = S.doc[coll].find(x => x.id === S.sel);
   return item && SIDES[coll] ? [SIDES[coll](item)] : null;
 }
 
@@ -246,24 +299,51 @@ function detailView(hasSide = false) {
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
   const empty = msg => [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, msg))];
+  if (EDGE[coll]) {
+    const T = EDGE[coll];
+    const out = S.doc[T].some(x => tidOf(x) === S.sel) ? edgeDetail(coll)
+      : empty(`先從左側${hasSide ? '或右側圖' : ''}選一個${ROOT.fields[T].label}，再編輯和他相連的${UNIT[coll]}`);
+    return hasSide ? out : [...out, ...GRAPH_SIDES[coll]()];
+  }
   if (hasSide) {
-    if (!item) return empty(coll === 'rels' ? '從左側列表或右側關係圖選一條關係' : '從左側選一個項目，或按 Alt+N 新增');
+    if (!item) return empty('從左側選一個項目，或按 Alt+N 新增');
     const out = itemCards(coll, n, item, true);
     if (coll === 'secrets') out.push(secretMatrix(item.id));
     return out;
   }
-  if (coll === 'rels') return [...(item ? itemCards(coll, n, item) : empty('從左側選一條關係')), ...relSide(item)];
   if (!item && coll === 'secrets') return [secretMatrix(null)];
   if (!item) return empty('從左側選一個項目，或按 Alt+N 新增');
   if (SIDES[coll] && !['chars', 'mobs'].includes(coll)) return [...itemCards(coll, n, item), SIDES[coll](item)];
   return itemCards(coll, n, item);
 }
 
+// 目標 + 與它相連的每條邊（各一張可編輯的卡）
+function edgeDetail(coll) {
+  const T = EDGE[coll], n = ROOT.fields[coll], unit = UNIT[coll], id = S.sel;
+  const tgt = S.doc[T].find(x => tidOf(x) === id);
+  const edges = edgesOf(coll, id);
+  const keys = Object.keys(n.item.fields).filter(k => k !== 'id');
+  const head = h('div', { class: 'dhead' },
+    h('span', { class: 'avatar' }, T === 'chars' ? avatarOf('chars', tgt) : id.slice(0, 2)),
+    h('div', { class: 'grow' }, h('div', { class: 'headline-s' }, T === 'chars' ? tgt.name : id), h('div', { class: 'body-s muted' }, `${edges.length} 條${unit}`)),
+    T === 'chars' ? iconBtn('person', '開啟角色卡', () => nav('chars', id))
+      : [iconBtn('edit', '地點改名', () => renamePlace(id)), iconBtn('delete', '刪除地點', () => deletePlace(id))]);
+  const card = e => h('section', { class: `card edge ${e.id === S.edge ? 'sel' : ''}`, 'data-edge': e.id },
+    h('div', { class: 'row edge-head' },
+      h('span', { class: 'title-m', style: 'flex:1' }, titleOf(coll, e)),
+      h('button', { class: 'id-chip st', title: '改 id（會更新所有引用）', onclick: () => renameItem(coll, e.id) }, e.id),
+      iconBtn('delete', `刪除這條${unit}`, () => removeItem(coll, e))),
+    h('div', { class: 'grid' }, keys.map(k => field(n.item.fields[k], `${coll}/${e.id}/${k}`, e[k]))));
+  return [head, ...edges.map(card),
+    h('div', { class: 'stack', style: 'align-items:flex-start' },
+      h('button', { class: 'btn tonal has-icon st', onclick: () => addEdge(coll) }, svg('add'), `新增${unit}`))];
+}
+
 function itemCards(coll, n, item, wide = false) {
   const base = `${coll}/${item.id}`;
 
   const head = h('div', { class: 'dhead' },
-    coll === 'rels' ? null : h('span', { class: 'avatar' }, avatarOf(coll, item)),
+    NO_AVATAR.has(coll) ? null : h('span', { class: 'avatar' }, avatarOf(coll, item)),
     h('div', { class: 'grow' },
       h('div', { class: 'headline-s' }, titleOf(coll, item)),
       h('div', { class: 'row' }, h('button', { class: 'id-chip st', title: '改 id（會更新所有引用）', onclick: () => renameItem(coll, item.id) }, item.id), h('span', { class: 'body-s muted' }, subOf(coll, item)))),
@@ -290,14 +370,14 @@ function itemCards(coll, n, item, wide = false) {
 async function renameItem(coll, id) {
   const to = await askText('改 id', `新的 id（英數、_、-）。所有引用 ${coll}/${id} 的地方會一起更新`, id);
   if (!to || to === id) return;
-  if (await structural({ op: 'mv', path: `${coll}/${id}`, to })) nav(coll, to);
+  if (await structural({ op: 'mv', path: `${coll}/${id}`, to })) nav(coll, EDGE[coll] ? `${S.sel}/${to}` : to);
 }
 async function removeItem(coll, item) {
   const used = refsTo(S.doc, coll, item.id);
   const body = h('div', {}, h('p', {}, `刪除「${titleOf(coll, item)}」？可用右上角復原。`),
     used.length ? h('div', {}, h('p', { class: 'muted' }, '以下引用會一併清除（關係會整筆刪掉）：'), h('div', { class: 'err-list' }, used.map(u => h('code', {}, u.path)))) : null);
   if (await dialog('刪除', body, [{ label: '取消', value: '' }, { label: '刪除', value: 'ok', cls: 'filled' }]) !== 'ok') return;
-  if (await structural({ op: 'rm', path: `${coll}/${item.id}`, cascade: true })) nav(coll);
+  if (await structural({ op: 'rm', path: `${coll}/${item.id}`, cascade: true })) nav(coll, EDGE[coll] ? S.sel : null);
 }
 
 function relsOf(c) {
@@ -306,14 +386,14 @@ function relsOf(c) {
     const outgoing = r.from === c.id;
     const txt = outgoing ? r.text : (r.dir === 'two' ? (r.back || r.text) : r.text);
     const arrow = r.dir === 'two' ? '⇄' : outgoing ? '→' : '←';
-    return h('div', { class: 'rel-row st', onclick: () => nav('rels', r.id) },
+    return h('div', { class: 'rel-row st', onclick: () => navEdge('rels', r, c.id) },
       h('span', { class: 'avatar' }, avatarOf('chars', S.doc.chars.find(x => x.id === other) ?? { id: other })),
       h('div', { class: 'grow' }, h('div', { class: 'title-s' }, `${arrow} ${charName(other)}`), h('div', { class: 'body-s muted' }, txt || '（未填）')));
   });
   return h('div', { class: 'wide stack' }, rows.length ? rows : h('span', { class: 'muted' }, '沒有關係'),
     h('div', {}, h('button', { class: 'btn tonal has-icon st', onclick: async () => {
       const r = await structural({ op: 'add', path: 'rels', value: { from: c.id, to: S.doc.chars.find(x => x.id !== c.id)?.id ?? c.id, dir: 'two' } });
-      if (r) nav('rels', r.id);
+      if (r) nav('rels', `${c.id}/${r.id}`);
     } }, svg('add'), '新增關係')));
 }
 
@@ -496,34 +576,32 @@ function radarOf(n, item) {
   return box;
 }
 
-// 關係圖：節點可拖曳（位置存在瀏覽器），點線開該關係，雙擊節點開角色
-const POS_KEY = 'cast.relgraph.pos';
-const globalRelPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
-// opt：只畫部分角色 / 關係（focus 圖），位置另給且不存
+// 節點圖（關係圖、地圖共用）：節點可拖曳（位置存在瀏覽器），點線 = edge.onclick，點節點 = onPick，雙擊 = onOpen
+// nodes: [{id, code, name, tip, hl}]；edges: [{id, from, to, dir: null|'one'|'two', sel, label, back, tip, onclick}]
+// posKey = null：位置不存（focus 圖）
 let graphSeq = 0;
-function relGraph(selId, opt = {}) {
-  const { W = 480, H = 480, chars = S.doc.chars, rels = S.doc.rels, pos: relPos = globalRelPos, persist = true, labelLen = 14, full = false, focus = null, onPick = null,
-    title = '人物關係圖', hint = '點角色看他的關係 · 拖曳調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡' } = opt;
+const posCache = {};
+const loadPos = key => (posCache[key] ??= JSON.parse(localStorage.getItem(key) ?? '{}'));
+function graphCard({ W = 480, H = 480, nodes, edges: es, posKey = null, pos = loadPos(posKey), onPick = null, onOpen = null, title, hint }) {
   const NR = 22, mk = `arrow${++graphSeq}`;
-  chars.forEach((c, i) => {
-    if (relPos[c.id]) return;
-    const a = -Math.PI / 2 + i * 2 * Math.PI / chars.length;
-    relPos[c.id] = { x: W / 2 + (W / 2 - 50) * Math.cos(a), y: H / 2 + (H / 2 - 50) * Math.sin(a) };
+  nodes.forEach((c, i) => {
+    if (pos[c.id]) return;
+    const a = -Math.PI / 2 + i * 2 * Math.PI / nodes.length;
+    pos[c.id] = { x: W / 2 + (W / 2 - 50) * Math.cos(a), y: H / 2 + (H / 2 - 50) * Math.sin(a) };
   });
-  for (const p of Object.values(relPos)) { p.x = Math.max(NR, Math.min(W - NR, p.x)); p.y = Math.max(NR, Math.min(H - NR - 16, p.y)); }
-  const sel = S.doc.rels.find(r => r.id === selId);
+  for (const p of Object.values(pos)) { p.x = Math.max(NR, Math.min(W - NR, p.x)); p.y = Math.max(NR, Math.min(H - NR - 16, p.y)); }
   let hover = null;
-  const svgEl = s('svg', { class: 'relgraph', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '人物關係圖' });
+  const svgEl = s('svg', { class: 'relgraph', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': title });
   const defs = s('defs', {}, s('marker', { id: mk, viewBox: '0 0 10 10', refX: 10 + NR * 10 / 8, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z' })));
-  const edges = s('g'), nodes = s('g');
-  svgEl.append(defs, edges, nodes);
+  const edges = s('g'), nodeG = s('g');
+  svgEl.append(defs, edges, nodeG);
 
   const draw = () => {
-    // 同一對角色有多條關係時彎開
+    // 同一對節點有多條邊時彎開
     const pairs = new Map();
-    for (const r of rels) { const k = [r.from, r.to].sort().join('\0'); pairs.set(k, [...(pairs.get(k) ?? []), r]); }
-    edges.replaceChildren(...rels.map(r => {
-      const A = relPos[r.from], B = relPos[r.to];
+    for (const r of es) { const k = [r.from, r.to].sort().join('\0'); pairs.set(k, [...(pairs.get(k) ?? []), r]); }
+    edges.replaceChildren(...es.map(r => {
+      const A = pos[r.from], B = pos[r.to];
       if (!A || !B) return null;
       const group = pairs.get([r.from, r.to].sort().join('\0'));
       const flip = r.from > r.to ? -1 : 1;
@@ -531,60 +609,101 @@ function relGraph(selId, opt = {}) {
       const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
       const cx = (A.x + B.x) / 2 - dy / len * off, cy = (A.y + B.y) / 2 + dx / len * off;
       const d = r.from === r.to ? `M${A.x},${A.y - NR} c60,-70 -60,-70 0,0` : `M${A.x},${A.y} Q${cx},${cy} ${B.x},${B.y}`;
-      const cut = x => (x || '').slice(0, labelLen) + ((x || '').length > labelLen ? '…' : '');
-      const label = cut(r.text), backLabel = full && r.dir === 'two' && r.back ? `← ${cut(r.back)}` : '';
       const mx = (A.x + 2 * cx + B.x) / 4, my = (A.y + 2 * cy + B.y) / 4;
       const dim = hover && r.from !== hover && r.to !== hover;
-      return s('g', { class: `e ${r.id === selId ? 'sel' : ''} ${dim ? 'dim' : ''}`, onclick: () => nav('rels', r.id) },
+      return s('g', { class: `e ${r.sel ? 'sel' : ''} ${dim ? 'dim' : ''}`, 'data-id': r.id, onclick: r.onclick },
         s('path', { class: 'hit', d }),
-        s('path', { class: 'edge', d, 'marker-end': `url(#${mk})`, 'marker-start': r.dir === 'two' ? `url(#${mk})` : null }),
-        label ? s('text', { class: 'elab', x: mx, y: backLabel ? my - 8 : my, 'text-anchor': 'middle' }, label) : null,
-        backLabel ? s('text', { class: 'elab', x: mx, y: my + 16, 'text-anchor': 'middle' }, backLabel) : null,
-        s('title', {}, `${titleOf('rels', r)}\n${r.text || '（未填）'}${r.dir === 'two' && r.back ? `\n← ${r.back}` : ''}`));
+        s('path', { class: 'edge', d, 'marker-end': r.dir ? `url(#${mk})` : null, 'marker-start': r.dir === 'two' ? `url(#${mk})` : null }),
+        r.label ? s('text', { class: 'elab', x: mx, y: r.back ? my - 8 : my, 'text-anchor': 'middle' }, r.label) : null,
+        r.back ? s('text', { class: 'elab', x: mx, y: my + 16, 'text-anchor': 'middle' }, r.back) : null,
+        s('title', {}, r.tip));
     }));
   };
   // 節點只建一次，拖曳時改 transform，避免換掉元素打斷 click / dblclick
   let drag = null;
-  nodes.append(...chars.map(c => {
-    const p = relPos[c.id];
-    const hl = c.id === focus || (sel && (sel.from === c.id || sel.to === c.id));
-    return s('g', { class: `n ${hl ? 'hl' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': c.id,
+  nodeG.append(...nodes.map(c => {
+    const p = pos[c.id];
+    return s('g', { class: `n ${c.hl ? 'hl' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': c.id,
       onpointerenter: () => { if (!drag) { hover = c.id; draw(); } }, onpointerleave: () => { if (!drag) { hover = null; draw(); } },
-      ondblclick: () => nav('chars', c.id) },
-      s('circle', { r: NR }), s('text', {}, avatarOf('chars', c)), s('text', { class: 'nm', y: NR + 14 }, c.name),
-      s('title', {}, `${c.name}（${c.role}）\n點選看關係，拖曳移動，雙擊開啟角色`));
+      ondblclick: onOpen && (() => onOpen(c.id)) },
+      s('circle', { r: NR }), s('text', {}, c.code), s('text', { class: 'nm', y: NR + 14 }, c.name), s('title', {}, c.tip));
   }));
   const toSvg = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());
   const move = e => {
     const q = toSvg(e);
-    if (!drag.moved && Math.hypot(q.x + drag.dx - relPos[drag.id].x, q.y + drag.dy - relPos[drag.id].y) < 3) return;
+    if (!drag.moved && Math.hypot(q.x + drag.dx - pos[drag.id].x, q.y + drag.dy - pos[drag.id].y) < 3) return;
     drag.moved = true;
-    relPos[drag.id] = { x: Math.max(NR, Math.min(W - NR, q.x + drag.dx)), y: Math.max(NR, Math.min(H - NR - 16, q.y + drag.dy)) };
-    drag.g.setAttribute('transform', `translate(${relPos[drag.id].x},${relPos[drag.id].y})`);
+    pos[drag.id] = { x: Math.max(NR, Math.min(W - NR, q.x + drag.dx)), y: Math.max(NR, Math.min(H - NR - 16, q.y + drag.dy)) };
+    drag.g.setAttribute('transform', `translate(${pos[drag.id].x},${pos[drag.id].y})`);
     draw();
   };
   const up = () => {
     removeEventListener('pointermove', move); removeEventListener('pointerup', up);
     const d = drag; drag = null;
-    if (d.moved) { if (persist) localStorage.setItem(POS_KEY, JSON.stringify(relPos)); }
+    if (d.moved) { if (posKey) localStorage.setItem(posKey, JSON.stringify(pos)); }
     else onPick?.(d.id);
   };
   svgEl.addEventListener('pointerdown', e => {
     const g = e.target.closest('g.n'); if (!g || e.button !== 0) return;
     e.preventDefault();
     const q = toSvg(e), id = g.dataset.id;
-    drag = { id, g, dx: relPos[id].x - q.x, dy: relPos[id].y - q.y };
+    drag = { id, g, dx: pos[id].x - q.x, dy: pos[id].y - q.y };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   });
 
   draw();
   return h('section', { class: 'card' }, h('h3', {}, title), h('p', { class: 'hint body-s muted' }, hint), svgEl);
 }
-// 右下：選中角色（點關係圖上的角色；否則取選中關係的 from）與直接相連的角色
-function relFocus(selId) {
+
+// 關係圖。opt：只畫部分角色 / 關係（focus 圖），位置另給且不存
+function relGraph(selId, opt = {}) {
+  const { chars = S.doc.chars, rels = S.doc.rels, labelLen = 14, full = false, focus = null, ...rest } = opt;
   const sel = S.doc.rels.find(r => r.id === selId);
-  const me = S.doc.chars.find(c => c.id === S.focus) ?? S.doc.chars.find(c => c.id === sel?.from);
-  if (!me) return h('section', { class: 'card' }, h('h3', {}, '目標人物'), h('p', { class: 'body-s muted' }, '點上方關係圖中的角色，這裡只顯示他和直接相連的人'));
+  const cut = x => (x || '').slice(0, labelLen) + ((x || '').length > labelLen ? '…' : '');
+  return graphCard({ posKey: 'cast.relgraph.pos', title: '人物關係圖', hint: '點角色編輯他的關係 · 拖曳調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡', ...rest,
+    nodes: chars.map(c => ({ id: c.id, code: avatarOf('chars', c), name: c.name, hl: c.id === focus || (sel && (sel.from === c.id || sel.to === c.id)),
+      tip: `${c.name}（${c.role}）\n點選看關係，拖曳移動，雙擊開啟角色` })),
+    edges: rels.map(r => ({ id: r.id, from: r.from, to: r.to, dir: r.dir, sel: r.id === selId, label: cut(r.text),
+      back: full && r.dir === 'two' && r.back ? `← ${cut(r.back)}` : '',
+      tip: `${titleOf('rels', r)}\n${r.text || '（未填）'}${r.dir === 'two' && r.back ? `\n← ${r.back}` : ''}`, onclick: () => navEdge('rels', r) })),
+    onOpen: id => nav('chars', id) });
+}
+
+// 地圖：地點 = 節點，路線 = 無向邊（標距離）。點地點 = 選為目標；最短路徑起點預設為目標
+const trip = () => ({ from: S.trip.from ?? (S.doc.places.includes(S.sel) ? S.sel : null), to: S.trip.to });
+const tripPath = () => { const { from, to } = trip(); return from && to && from !== to ? shortestPath(S.doc, from, to) : null; };
+function mapGraph() {
+  const path = tripPath(), t = trip(), sel = S.doc.routes.find(r => r.id === S.edge);
+  const onPath = new Set(path?.routes ?? []), stops = new Set(path?.places ?? [t.from, t.to].filter(Boolean));
+  return graphCard({ posKey: 'cast.mapgraph.pos', title: '地圖', hint: '點地點編輯它的路線 · 拖曳調整位置 · 點線開啟該路線 · 雙擊地點改名',
+    nodes: S.doc.places.map(p => ({ id: p, code: p.slice(0, 2), name: p, hl: stops.has(p) || (sel && (sel.from === p || sel.to === p)),
+      tip: `${p}\n點選編輯它的路線，拖曳移動，雙擊改名` })),
+    edges: S.doc.routes.map(r => ({ id: r.id, from: r.from, to: r.to, dir: null, sel: path ? onPath.has(r.id) : r.id === S.edge, label: String(r.dist),
+      tip: `${titleOf('routes', r)}：${r.dist}${r.note ? `\n${r.note}` : ''}`, onclick: () => navEdge('routes', r) })),
+    onPick: id => nav('routes', id), onOpen: renamePlace });
+}
+function tripCard() {
+  const t = trip(), { from, to } = t, path = tripPath();
+  const pick = (lab, key) => h('label', { class: 'tf' }, h('span', { class: 'lab' }, lab),
+    h('select', { 'data-fk': `trip-${key}`, onchange: e => { S.trip = { ...S.trip, [key]: e.target.value || null }; renderDetail(true); } },
+      h('option', { value: '' }, '—'), S.doc.places.map(p => h('option', { value: p, selected: p === t[key] }, p))));
+  const route = id => S.doc.routes.find(r => r.id === id);
+  return sideCard('最短路徑',
+    h('div', { class: 'grid trip' }, pick('起點', 'from'), pick('終點', 'to')),
+    !from || !to ? h('p', { class: 'body-s muted' }, '起點預設為目前選的地點；選一個終點')
+      : from === to ? h('p', { class: 'body-s muted' }, '起點與終點相同')
+      : !path ? h('p', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `${from} 到 ${to} 沒有路線相連`)
+      : h('div', { class: 'stack' },
+        h('div', { class: 'title-m' }, `總距離 ${+path.dist.toFixed(6)}`),
+        path.routes.map((id, i) => h('button', { class: 'rel-row st', onclick: () => navEdge('routes', route(id)) },
+          h('span', {}, `${path.places[i]} → ${path.places[i + 1]}`), h('span', { class: 'body-s muted' }, String(route(id).dist)))),
+        h('code', { class: 'cmd' }, `cast path ${from} ${to}`)),
+    S.trip.from || S.trip.to ? h('button', { class: 'btn text st', onclick: () => { S.trip = { from: null, to: null }; renderDetail(true); } }, '清除') : null);
+}
+// 右下：目標角色與直接相連的角色
+function relFocus() {
+  const me = S.doc.chars.find(c => c.id === S.sel);
+  if (!me) return h('section', { class: 'card' }, h('h3', {}, '目標人物'), h('p', { class: 'body-s muted' }, '選一個角色，這裡只顯示他和直接相連的人'));
   const rels = S.doc.rels.filter(r => r.from === me.id || r.to === me.id);
   const others = [...new Set(rels.map(r => (r.from === me.id ? r.to : r.from)))].filter(id => id !== me.id);
   const W = 480, H = 260, cx = W / 2, cy = H / 2 - 8;
@@ -593,7 +712,7 @@ function relFocus(selId) {
     const a = Math.PI + i * 2 * Math.PI / others.length; // 從左邊開始排，兩人時一左一右
     pos[id] = { x: cx + 175 * Math.cos(a), y: cy + 85 * Math.sin(a) };
   });
-  return relGraph(selId, { W, H, pos, persist: false, full: true, labelLen: 16, focus: me.id,
+  return relGraph(S.edge, { W, H, pos, posKey: null, full: true, labelLen: 16, focus: me.id, onPick: id => nav('rels', id),
     chars: [me.id, ...others].map(id => S.doc.chars.find(c => c.id === id)).filter(Boolean), rels,
     title: `目標人物：${me.name}`, hint: others.length ? `${me.name} 與 ${others.map(charName).join('、')}` : `${me.name} 沒有關係` });
 }
@@ -708,6 +827,28 @@ function promptView(c) {
   return out;
 }
 
+// ---------- 地點（地圖節點，也是角色的所在地）----------
+async function renamePlace(p) {
+  const to = await askText('地點改名', '新名稱（角色所在地與路線會一起更新）', p);
+  if (!to || to === p || !await structural({ op: 'mv', path: `places/${p}`, to })) return;
+  const pos = loadPos('cast.mapgraph.pos'); // 地圖位置以地點名稱為鍵，跟著搬
+  if (pos[p]) { pos[to] = pos[p]; delete pos[p]; localStorage.setItem('cast.mapgraph.pos', JSON.stringify(pos)); }
+  S.trip = Object.fromEntries(Object.entries(S.trip).map(([k, v]) => [k, v === p ? to : v]));
+  if (S.view === 'routes' && S.sel === p) nav('routes', S.edge ? `${to}/${S.edge}` : to); else render(true);
+}
+async function addPlace() {
+  const v = await askText('新增地點', '名稱');
+  if (v && await structural({ op: 'add', path: 'places', value: v })) nav('routes', v);
+}
+// 有角色住的地點不能刪；只被路線引用時連路線一起刪
+async function deletePlace(p) {
+  const used = refsTo(S.doc, 'places', p), chars = used.filter(u => u.coll === 'chars');
+  if (chars.length) return snack(`還有角色在「${p}」：${chars.map(u => charName(u.item)).join('、')}`);
+  const body = h('p', {}, used.length ? `刪除「${p}」和它的 ${used.length} 條路線？可用右上角復原。` : `刪除「${p}」？可用右上角復原。`);
+  if (await dialog('刪除地點', body, [{ label: '取消', value: '' }, { label: '刪除', value: 'ok', cls: 'filled' }]) !== 'ok') return;
+  if (await structural({ op: 'rm', path: `places/${p}`, cascade: true })) nav('routes');
+}
+
 // ---------- 設定頁 ----------
 function settingsView() {
   // 表格式列：每欄跨列對齊（同一個 grid），表頭只寫一次
@@ -736,25 +877,10 @@ function settingsView() {
     textCell(`stanceAxes/${x.id}/left`, x.left, '負向'),
     textCell(`stanceAxes/${x.id}/right`, x.right, '正向'),
   ]);
-  const places = h('section', { class: 'card' }, h('h3', {}, '地點'), h('p', { class: 'hint body-s muted' }, '改名會同步更新所有角色的所在地'),
-    h('div', { class: 'chips' }, S.doc.places.map(p => h('span', { class: 'chip' },
-      h('button', { class: 'x', style: 'width:auto', title: '改名', onclick: async () => {
-        const to = await askText('地點改名', '新名稱', p);
-        if (to && to !== p && await structural({ op: 'mv', path: `places/${p}`, to })) renderDetail(true);
-      } }, p),
-      h('button', { class: 'x', title: '刪除', onclick: async () => {
-        const used = refsTo(S.doc, 'places', p);
-        if (used.length) return snack(`還有 ${used.length} 個角色在「${p}」：${used.map(u => u.item).join(', ')}`);
-        if (await structural({ op: 'rm', path: `places/${p}` })) renderDetail(true);
-      } }, svg('close')))),
-      h('button', { class: 'btn text has-icon st', onclick: async () => {
-        const v = await askText('新增地點', '名稱');
-        if (v && await structural({ op: 'add', path: 'places', value: v })) renderDetail(true);
-      } }, svg('add'), '新增')));
   const rules = h('section', { class: 'card' }, h('h3', {}, ROOT.fields.rules.label), h('p', { class: 'hint body-s muted' }, ROOT.fields.rules.hint),
     linesInput('rules', S.doc.rules));
   return [h('div', { class: 'headline-s', style: 'margin-bottom:24px' }, '設定'),
-    h('div', { class: 'settings' }, axes, stanceAxes, places, rules, themeCard())];
+    h('div', { class: 'settings' }, axes, stanceAxes, rules, themeCard())];
 }
 
 // ---------- 主題色 ----------

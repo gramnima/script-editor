@@ -93,6 +93,15 @@ const SECRET = obj({
   text: long('內容'),
 }, { title: 'title' });
 
+// 地圖：地點是節點，路線是無向邊，距離用來算最短路徑
+const ROUTE = obj({
+  id: id(),
+  from: ref('起點', 'places'),
+  to: ref('終點', 'places'),
+  dist: num('距離', { hint: '大於 0；單位自訂，整份地圖一致即可' }),
+  note: long('備註', { hint: '路況、交通方式等' }),
+});
+
 const NUMBER = obj({
   id: id(),
   label: text('說明'),
@@ -107,12 +116,13 @@ export const ROOT = obj({
   chars: list('角色', CHAR, { icon: 'person' }),
   mobs: list('生物', MOB, { icon: 'pets' }),
   rels: list('關係', REL, { icon: 'hub' }),
+  routes: list('地圖', ROUTE, { icon: 'map', hint: '地點之間的路線與距離' }),
   lore: list('世界觀', LORE, { icon: 'menu_book', hint: '一般人知道的設定' }),
   secrets: list('秘密', SECRET, { icon: 'key', hint: '只有 knows 包含它的角色會拿到' }),
   numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用；文件用 <!--n:id-->值<!--/n-->' }),
   axes: list('能力軸', AXIS, { group: 'settings' }),
   stanceAxes: list('立場軸', STANCE_AXIS, { group: 'settings' }),
-  places: list('地點', text('地點'), { group: 'settings' }),
+  places: list('地點', text('地點'), { group: 'routes' }), // 在地圖頁管理
   rules: list('演出規則', long('規則'), { group: 'settings', hint: '每條都放進所有 NPC 提示的最前面' }),
 });
 

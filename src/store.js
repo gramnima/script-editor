@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { applyChecked, splitPath } from './model.js';
+import { applyChecked, splitPath, upgrade } from './model.js';
 
 const HISTORY_KEEP = 200;
 const COALESCE_MS = 3000; // 同一路徑連續輸入只留一個快照
@@ -11,7 +11,7 @@ export const rev = raw => crypto.createHash('sha1').update(raw).digest('hex').sl
 
 export function read(file) {
   const raw = fs.readFileSync(file, 'utf8');
-  return { doc: JSON.parse(raw), rev: rev(raw) };
+  return { doc: upgrade(JSON.parse(raw)), rev: rev(raw) };
 }
 
 const serialize = doc => JSON.stringify(doc, null, 2) + '\n';
@@ -42,7 +42,7 @@ function snapshot(file, raw, opPath) {
 // 讀最新檔案 → 套 op → 驗證 → 快照 → 寫入
 export function commit(file, op, opts) {
   const raw = fs.readFileSync(file, 'utf8');
-  const res = applyChecked(JSON.parse(raw), op, opts);
+  const res = applyChecked(upgrade(JSON.parse(raw)), op, opts);
   const coalesceKey = op.op === 'set' ? splitPath(op.path).join('/') : `${op.op}:${Date.now()}`;
   snapshot(file, raw, coalesceKey);
   return { ...res, rev: writeAtomic(file, serialize(res.doc)) };

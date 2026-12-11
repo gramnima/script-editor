@@ -42,6 +42,33 @@ export function idsOf(doc, coll) {
   return (doc[coll] ?? []).map(x => (isObj(x) ? x.id : x));
 }
 
+// 舊檔案缺少後來新增的頂層集合時補上空清單
+export function upgrade(doc) {
+  for (const [k, n] of Object.entries(ROOT.fields)) if (isObj(doc) && !(k in doc)) doc[k] = defaultFor(n, doc);
+  return doc;
+}
+
+// 地圖最短路徑（Dijkstra，路線視為雙向）。到不了回傳 null
+export function shortestPath(doc, from, to) {
+  const dist = new Map([[from, 0]]), prev = new Map(), done = new Set();
+  for (;;) {
+    let u = null;
+    for (const [k, d] of dist) if (!done.has(k) && (u === null || d < dist.get(u))) u = k;
+    if (u === null) return null;
+    if (u === to) break;
+    done.add(u);
+    for (const r of doc.routes ?? []) {
+      const v = r.from === u ? r.to : r.to === u ? r.from : null;
+      if (v === null || done.has(v)) continue;
+      const nd = dist.get(u) + r.dist;
+      if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); prev.set(v, r); }
+    }
+  }
+  const places = [to], routes = [];
+  for (let x = to; x !== from;) { const r = prev.get(x); routes.unshift(r.id); x = r.from === x ? r.to : r.from; places.unshift(x); }
+  return { dist: dist.get(to), places, routes };
+}
+
 // ---- 驗證 ----
 export function validate(doc) {
   const errs = [];
@@ -50,6 +77,10 @@ export function validate(doc) {
   // 跨欄位規則
   for (const m of doc.mobs ?? []) for (const k of Object.keys(m.min ?? {}))
     if (m.max?.[k] !== undefined && m.min[k] > m.max[k]) err(`mobs/${m.id}/min/${k}`, `下限 ${m.min[k]} 大於上限 ${m.max[k]}`);
+  for (const r of doc.routes ?? []) {
+    if (r.from === r.to) err(`routes/${r.id}/to`, '起點與終點相同');
+    if (typeof r.dist === 'number' && !(r.dist > 0)) err(`routes/${r.id}/dist`, '距離應大於 0');
+  }
   return errs;
 }
 

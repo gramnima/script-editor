@@ -163,6 +163,13 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 @media (max-width: 1000px) { .settings { grid-template-columns: 1fr; } }
 
 /* 雷達圖 */
+/* 關係 / 地圖：目標下的每條邊 */
+.card.edge .edge-head { margin-bottom: 12px; }
+.card.edge.sel { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+/* 地圖：最短路徑 */
+.grid.trip { grid-template-columns: 1fr 1fr; margin-bottom: 12px; }
+button.rel-row { border: 0; background: none; font: inherit; text-align: left; justify-content: space-between; cursor: pointer; }
+button.rel-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
 .grid.radar-grid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
 .radar-grid > .wide { grid-column: 1; }
 .radar-grid > .radar { grid-column: 2; grid-row: 1 / span 4; }
@@ -220,7 +227,8 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 #snack.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* 詳情頁內容寬度上限：輸入框不要橫跨整個螢幕 */
-.pane.detail > .dhead, .pane.detail > .tabs, .pane.detail > .card, .pane.detail > .stack { max-width: 960px; margin-left: auto; margin-right: auto; }
+.contents { display: contents; }
+.pane.detail > .dhead, .pane.detail > .tabs, .pane.detail > .card, .pane.detail > .contents > .card, .pane.detail > .stack { max-width: 960px; margin-left: auto; margin-right: auto; }
 .pane.detail > .card:has(.matrix) { max-width: none; }
 
 /* 雙把手範圍滑桿 */

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { read, commit, undo } from '../src/store.js';
-import { get, validate, refsTo, splitPath, OpError } from '../src/model.js';
+import { get, validate, refsTo, splitPath, shortestPath, OpError } from '../src/model.js';
 import { ROOT, describe, schemaAt } from '../src/schema.js';
 import { buildPrompt, syncNumbers } from '../src/prompt.js';
 import { serve } from '../src/server.js';
@@ -16,6 +16,7 @@ const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FIL
   find <文字>                  全文搜尋，輸出命中的路徑
   refs <集合>/<id>             誰引用了它
   check                        驗證整份資料（有錯誤時 exit 1）
+  path <地點> <地點>           地圖上的最短路徑：{dist, places, routes}；到不了 exit 1
   schema [集合]                欄位定義
   prompt <角色id> [--context 文字] [--json]
                                組出該 NPC 的 system prompt；context 用來觸發有 keys 的 lore
@@ -74,6 +75,14 @@ try {
     case 'find': { need(1, 'find <文字>'); const hits = []; find(read(file).doc, args[0].toLowerCase(), '', hits); out(hits); break; }
     case 'refs': { need(1, 'refs <集合>/<id>'); const [c, id] = splitPath(args[0]); out(refsTo(read(file).doc, c, id)); break; }
     case 'check': { const e = validate(read(file).doc); out({ ok: !e.length, errors: e }); if (e.length) process.exit(1); break; }
+    case 'path': {
+      need(2, 'path <地點> <地點>');
+      const doc = read(file).doc;
+      for (const p of args.slice(0, 2)) if (!doc.places.includes(p)) fail(`沒有地點 ${p}`);
+      const r = shortestPath(doc, args[0], args[1]);
+      if (!r) fail(`${args[0]} 到 ${args[1]} 沒有路線相連`);
+      out(r); break;
+    }
     case 'schema': out(args[0] ? describe(schemaAt(splitPath(args[0])) ?? fail(`沒有 ${args[0]}`)) : describe()); break;
     case 'prompt': {
       need(1, 'prompt <角色id>');

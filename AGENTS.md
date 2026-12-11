@@ -12,6 +12,8 @@ node bin/cast.js add rels '{"from":"a","to":"g","dir":"one","text":"…"}'
 node bin/cast.js mv secrets/s1 sunDecay    # 改 id，引用一起改
 node bin/cast.js check                     # exit 1 = 有錯
 node bin/cast.js prompt a --context "晚上有狼嗎"
+node bin/cast.js add routes '{"from":"村莊","to":"城市","dist":10}'   # 地圖路線（地點在 places）
+node bin/cast.js path 村莊 城市            # 最短路徑 {dist, places, routes}
 ```
 
 - 寫入失敗會輸出 `{"ok":false,"error":…,"errors":[{path,msg}]}` 並以 exit 1 結束，檔案不會被改動。
