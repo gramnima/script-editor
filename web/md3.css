@@ -150,6 +150,59 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .rel-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--shape-s); color: var(--md-sys-color-on-surface); }
 
+/* settings：能力軸左、立場軸右；欄位跨列對齊 */
+.settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1200px; align-items: start; }
+.settings > .card { margin: 0; }
+.settings > .card:nth-child(n+3) { grid-column: 1 / -1; }
+.stable { display: grid; align-items: center; gap: 8px 12px; }
+.stable.axes { grid-template-columns: max-content minmax(0, 1fr) max-content max-content; }
+.stable.stance { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) max-content; }
+.stable > .switch { justify-self: center; min-height: 0; }
+.stable > .id-chip { justify-self: start; }
+.stable.stance > .tf:nth-of-type(odd) input { text-align: right; }
+@media (max-width: 1000px) { .settings { grid-template-columns: 1fr; } }
+
+/* 雷達圖 */
+.grid.radar-grid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+.radar-grid > .wide { grid-column: 1; }
+.radar-grid > .radar { grid-column: 2; grid-row: 1 / span 4; }
+.radar svg { width: 100%; height: auto; display: block; }
+.radar .ring { fill: none; stroke: var(--md-sys-color-outline-variant); }
+.radar .spoke { stroke: var(--md-sys-color-outline-variant); }
+.radar .ax { fill: var(--md-sys-color-on-surface-variant); font: 500 12px var(--font); }
+.radar .gr { fill: var(--md-sys-color-outline); font: 400 10px var(--mono); }
+.radar .s0 { fill: color-mix(in srgb, var(--md-sys-color-primary) 30%, transparent); stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.radar .s1 { fill: color-mix(in srgb, var(--md-sys-color-tertiary) 25%, transparent); stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.radar .legend { display: flex; gap: 16px; justify-content: center; }
+.radar .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+@media (max-width: 1100px) { .grid.radar-grid { grid-template-columns: 1fr; } .radar-grid > .radar { grid-column: 1; grid-row: auto; max-width: 320px; } }
+
+/* 關係圖 */
+.relgraph { width: 100%; height: auto; aspect-ratio: 800 / 440; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
+.relgraph .edge { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 2; cursor: pointer; }
+.relgraph .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.relgraph g.e:hover .edge { stroke: var(--md-sys-color-on-surface); }
+.relgraph g.e.sel .edge { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+.relgraph g.e.dim { opacity: .2; }
+.relgraph .elab { fill: var(--md-sys-color-on-surface-variant); font: 400 11px var(--font); paint-order: stroke; stroke: var(--md-sys-color-surface-container-lowest); stroke-width: 4px; pointer-events: none; }
+.relgraph marker path { fill: var(--md-sys-color-outline); }
+.relgraph g.n { cursor: grab; }
+.relgraph g.n circle { fill: var(--md-sys-color-primary-container); stroke: var(--md-sys-color-surface-container-lowest); stroke-width: 3; }
+.relgraph g.n.hl circle { stroke: var(--md-sys-color-primary); }
+.relgraph g.n text { fill: var(--md-sys-color-on-primary-container); font: 500 14px var(--font); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.relgraph g.n text.nm { fill: var(--md-sys-color-on-surface); font-size: 12px; }
+
+/* 秘密矩陣 */
+.matrix-wrap { overflow-x: auto; }
+table.matrix { border-collapse: collapse; font: 400 14px/20px var(--font); }
+.matrix th, .matrix td { padding: 0; border: 1px solid var(--md-sys-color-outline-variant); text-align: center; }
+.matrix thead th { padding: 8px 6px; font: 500 12px/16px var(--font); color: var(--md-sys-color-on-surface-variant); min-width: 48px; }
+.matrix th.rh { text-align: left; padding: 8px 12px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; cursor: pointer; }
+.matrix tr.sel th.rh { color: var(--md-sys-color-primary); }
+.matrix td button { width: 48px; height: 40px; border: 0; background: none; color: var(--md-sys-color-outline); font: 500 14px var(--mono); }
+.matrix td button[aria-pressed="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.matrix td.sum, .matrix th.sum { padding: 0 12px; font: 500 12px var(--mono); color: var(--md-sys-color-on-surface-variant); }
+
 /* prompt preview */
 pre.prompt { margin: 0; padding: 20px; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); font: 400 13px/20px var(--mono); white-space: pre-wrap; word-break: break-word; }
 code.cmd { display: block; padding: 8px 12px; border-radius: var(--shape-s); background: var(--md-sys-color-surface-container-highest); font: 400 12px/16px var(--mono); }

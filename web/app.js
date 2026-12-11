@@ -212,14 +212,14 @@ const GROUPS = {
     ['基本', ['code', 'name', 'role', 'place', 'summary']],
     ['角色卡（給 LLM）', ['persona', 'voice', 'examples', 'goal', 'flaw', 'likes', 'dislikes', 'notes']],
     ['立場', ['stanceLabel', 'stance']],
-    ['能力', ['stats']],
+    ['能力', ['stats', '@radar']],
     ['秘密', ['knows', 'guard']],
     ['關係', ['@rels']],
     ['設計備註', ['devNotes']],
   ],
   mobs: [
     ['基本', ['name', 'cat', 'region', 'time', 'rarity', 'group', 'summary', 'notes']],
-    ['能力範圍', ['min', 'max']],
+    ['能力範圍', ['min', 'max', '@radar']],
     ['戰鬥', ['behavior', 'parts']],
   ],
 };
@@ -229,6 +229,8 @@ function detailView() {
   if (S.view === 'settings') return settingsView();
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
+  if (!item && coll === 'rels') return [relGraph(null)];
+  if (!item && coll === 'secrets') return [secretMatrix(null)];
   if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
   const base = `${coll}/${item.id}`;
 
@@ -248,9 +250,12 @@ function detailView() {
   }
   const groups = GROUPS[coll] ?? [['', Object.keys(n.item.fields).filter(k => k !== 'id')]];
   for (const [title, keys] of groups) {
+    const cell = k => k === '@rels' ? relsOf(item) : k === '@radar' ? radarOf(n, item) : field(n.item.fields[k], `${base}/${k}`, item[k]);
     out.push(h('section', { class: 'card' }, title ? h('h3', {}, title) : null,
-      h('div', { class: 'grid' }, keys.map(k => k === '@rels' ? relsOf(item) : field(n.item.fields[k], `${base}/${k}`, item[k])))));
+      h('div', { class: `grid ${keys.includes('@radar') ? 'radar-grid' : ''}` }, keys.map(cell))));
   }
+  if (coll === 'rels') out.splice(1, 0, relGraph(item.id));
+  if (coll === 'secrets') out.splice(1, 0, secretMatrix(item.id));
   return out;
 }
 
@@ -369,7 +374,7 @@ function slidersStats(n, path, value) {
     return [
       h('span', {}, a.name, a.noAvg ? h('span', { class: 'body-s muted' }, '（不計平均）') : null),
       h('input', { type: 'range', min: n.min, max: n.max, step: 1, value: value[a.id] ?? n.min, 'data-path': p, 'aria-label': a.name,
-        oninput: e => { val.textContent = GRADES[e.target.value - 1]; try { apply(S.doc, { op: 'set', path: p, value: +e.target.value }); } catch {} },
+        oninput: e => { val.textContent = GRADES[e.target.value - 1]; try { apply(S.doc, { op: 'set', path: p, value: +e.target.value }); } catch {} radarRefresh?.(); },
         onchange: e => save(p, +e.target.value, 0) }),
       val,
     ];
@@ -398,6 +403,140 @@ function subList(n, path, value) {
     h('div', {}, h('button', { type: 'button', class: 'btn tonal has-icon st', onclick: async e => {
       e.preventDefault(); if (await structural({ op: 'add', path })) renderDetail(true);
     } }, svg('add'), `新增${n.label}`)));
+}
+
+// ---------- 圖 ----------
+const SVGNS = 'http://www.w3.org/2000/svg';
+function s(tag, attrs = {}, ...kids) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+// 能力雷達圖：該物件所有 stats 欄位各畫一層（角色 1 層；生物 下限 / 上限 2 層）
+let radarRefresh = null;
+function radarOf(n, item) {
+  const keys = Object.entries(n.item.fields).filter(([, f]) => f.type === 'stats');
+  const box = h('div', { class: 'radar' });
+  const W = 300, C = W / 2, R = 100, MAX = keys[0]?.[1].max ?? 18;
+  const draw = () => {
+    const axes = S.doc.axes;
+    if (axes.length < 3) return box.replaceChildren(h('p', { class: 'body-s muted' }, '能力軸少於 3 條，無法畫雷達圖'));
+    const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / axes.length, r = v / MAX * R; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+    const poly = v => axes.map((_, i) => pt(i, v(i)).map(x => x.toFixed(1)).join(',')).join(' ');
+    box.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': '能力雷達圖' },
+      [3, 6, 9, 12, 15, 18].map((v, k) => [s('polygon', { class: 'ring', points: poly(() => v) }),
+        s('text', { class: 'gr', x: C + 3, y: C - v / MAX * R - 2 }, 'EDCBAS'[k])]),
+      axes.map((a, i) => {
+        const [x, y] = pt(i, MAX), [lx, ly] = pt(i, MAX * 1.2);
+        return [s('line', { class: 'spoke', x1: C, y1: C, x2: x, y2: y }),
+          s('text', { class: 'ax', x: lx, y: ly, 'text-anchor': Math.abs(lx - C) < 4 ? 'middle' : lx > C ? 'start' : 'end', 'dominant-baseline': 'central' }, a.name)];
+      }),
+      keys.map(([k], j) => s('polygon', { class: `s${j}`, points: poly(i => item[k]?.[axes[i].id] ?? 0) },
+        s('title', {}, axes.map(a => `${a.name} ${GRADES[(item[k]?.[a.id] ?? 1) - 1]}`).join('、'))))),
+      keys.length > 1 ? h('div', { class: 'legend body-s' }, keys.map(([, f], j) => h('span', {}, h('i', { class: `s${j}`, style: `background:var(--md-sys-color-${j ? 'tertiary' : 'primary'})` }), f.label))) : null);
+  };
+  draw();
+  radarRefresh = draw;
+  return box;
+}
+
+// 關係圖：節點可拖曳（位置存在瀏覽器），點線開該關係，雙擊節點開角色
+const POS_KEY = 'cast.relgraph.pos';
+const relPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
+function relGraph(selId) {
+  const W = 800, H = 440, NR = 24;
+  const chars = S.doc.chars;
+  chars.forEach((c, i) => {
+    if (relPos[c.id]) return;
+    const a = -Math.PI / 2 + i * 2 * Math.PI / chars.length;
+    relPos[c.id] = { x: W / 2 + 300 * Math.cos(a), y: H / 2 + 170 * Math.sin(a) };
+  });
+  const sel = S.doc.rels.find(r => r.id === selId);
+  let hover = null;
+  const svgEl = s('svg', { class: 'relgraph', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '人物關係圖' });
+  const defs = s('defs', {}, s('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10 + NR * 10 / 8, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z' })));
+  const edges = s('g'), nodes = s('g');
+  svgEl.append(defs, edges, nodes);
+
+  const draw = () => {
+    // 同一對角色有多條關係時彎開
+    const pairs = new Map();
+    for (const r of S.doc.rels) { const k = [r.from, r.to].sort().join('\0'); pairs.set(k, [...(pairs.get(k) ?? []), r]); }
+    edges.replaceChildren(...S.doc.rels.map(r => {
+      const A = relPos[r.from], B = relPos[r.to];
+      if (!A || !B) return null;
+      const group = pairs.get([r.from, r.to].sort().join('\0'));
+      const flip = r.from > r.to ? -1 : 1;
+      const off = (group.indexOf(r) - (group.length - 1) / 2) * 50 * flip;
+      const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
+      const cx = (A.x + B.x) / 2 - dy / len * off, cy = (A.y + B.y) / 2 + dx / len * off;
+      const d = r.from === r.to ? `M${A.x},${A.y - NR} c60,-70 -60,-70 0,0` : `M${A.x},${A.y} Q${cx},${cy} ${B.x},${B.y}`;
+      const label = (r.text || '').slice(0, 14) + ((r.text || '').length > 14 ? '…' : '');
+      const dim = hover && r.from !== hover && r.to !== hover;
+      return s('g', { class: `e ${r.id === selId ? 'sel' : ''} ${dim ? 'dim' : ''}`, onclick: () => nav('rels', r.id) },
+        s('path', { class: 'hit', d }),
+        s('path', { class: 'edge', d, 'marker-end': 'url(#arrow)', 'marker-start': r.dir === 'two' ? 'url(#arrow)' : null }),
+        label ? s('text', { class: 'elab', x: (A.x + 2 * cx + B.x) / 4, y: (A.y + 2 * cy + B.y) / 4, 'text-anchor': 'middle' }, label) : null,
+        s('title', {}, `${titleOf('rels', r)}\n${r.text || '（未填）'}${r.dir === 'two' && r.back ? `\n← ${r.back}` : ''}`));
+    }));
+  };
+  // 節點只建一次，拖曳時改 transform，避免換掉元素打斷 click / dblclick
+  let drag = null;
+  nodes.append(...chars.map(c => {
+    const p = relPos[c.id];
+    const hl = sel && (sel.from === c.id || sel.to === c.id);
+    return s('g', { class: `n ${hl ? 'hl' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': c.id,
+      onpointerenter: () => { if (!drag) { hover = c.id; draw(); } }, onpointerleave: () => { if (!drag) { hover = null; draw(); } },
+      ondblclick: () => nav('chars', c.id) },
+      s('circle', { r: NR }), s('text', {}, avatarOf('chars', c)), s('text', { class: 'nm', y: NR + 14 }, c.name),
+      s('title', {}, `${c.name}（${c.role}）\n拖曳移動，雙擊開啟角色`));
+  }));
+  const toSvg = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());
+  const move = e => {
+    const q = toSvg(e);
+    relPos[drag.id] = { x: Math.max(NR, Math.min(W - NR, q.x + drag.dx)), y: Math.max(NR, Math.min(H - NR - 16, q.y + drag.dy)) };
+    drag.g.setAttribute('transform', `translate(${relPos[drag.id].x},${relPos[drag.id].y})`);
+    draw();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    drag = null; localStorage.setItem(POS_KEY, JSON.stringify(relPos));
+  };
+  svgEl.addEventListener('pointerdown', e => {
+    const g = e.target.closest('g.n'); if (!g || e.button !== 0) return;
+    e.preventDefault();
+    const q = toSvg(e), id = g.dataset.id;
+    drag = { id, g, dx: relPos[id].x - q.x, dy: relPos[id].y - q.y };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+  });
+
+  draw();
+  return h('section', { class: 'card' }, h('h3', {}, '人物關係圖'),
+    h('p', { class: 'hint body-s muted' }, '拖曳角色調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡 · 滑過角色只顯示他的關係'), svgEl);
+}
+
+// 秘密 × 角色 的 0/1 矩陣：格子 = 該角色 knows 是否包含該秘密
+function secretMatrix(selId) {
+  const chars = S.doc.chars, secrets = S.doc.secrets;
+  const toggle = (c, sid) => {
+    const on = c.knows.includes(sid);
+    save(`chars/${c.id}/knows`, on ? c.knows.filter(x => x !== sid) : [...c.knows, sid], 0);
+    renderDetail(true);
+  };
+  return h('section', { class: 'card' }, h('h3', {}, '誰知道哪些秘密'),
+    h('p', { class: 'hint body-s muted' }, '1 = 該角色的 knows 包含此秘密，點格子切換'),
+    secrets.length ? h('div', { class: 'matrix-wrap' }, h('table', { class: 'matrix' },
+      h('thead', {}, h('tr', {}, h('th', {}), chars.map(c => h('th', { title: `${c.name}（${c.id}）` }, c.name)), h('th', { class: 'sum' }, 'Σ'))),
+      h('tbody', {}, secrets.map(x => h('tr', { class: x.id === selId ? 'sel' : '' },
+        h('th', { class: 'rh st', title: x.text, onclick: () => nav('secrets', x.id) }, titleOf('secrets', x)),
+        chars.map(c => { const on = c.knows.includes(x.id); return h('td', {}, h('button', { class: 'st', 'aria-pressed': String(on), 'aria-label': `${c.name} 知道「${titleOf('secrets', x)}」`, onclick: () => toggle(c, x.id) }, on ? '1' : '0')); }),
+        h('td', { class: 'sum' }, chars.filter(c => c.knows.includes(x.id)).length)))),
+      h('tfoot', {}, h('tr', {}, h('th', { class: 'sum' }, 'Σ'), chars.map(c => h('td', { class: 'sum' }, c.knows.length)), h('td'))))) : h('p', { class: 'muted' }, '還沒有秘密'));
 }
 
 // ---------- 提示預覽 ----------
@@ -432,18 +571,32 @@ function promptView(c) {
 
 // ---------- 設定頁 ----------
 function settingsView() {
-  const objRows = (coll, keys) => {
+  // 表格式列：每欄跨列對齊（同一個 grid），表頭只寫一次
+  const textCell = (path, value, label) => h('label', { class: 'tf', 'data-path': path },
+    h('input', { value, 'data-fk': path, 'aria-label': label, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
+  const table = (coll, cls, heads, cells) => {
     const n = ROOT.fields[coll];
     return h('section', { class: 'card' }, h('h3', {}, n.label), n.hint ? h('p', { class: 'hint body-s muted' }, n.hint) : null,
-      h('div', { class: 'stack' }, S.doc[coll].map(x => h('div', { class: 'row', style: 'align-items:flex-start' },
-        h('button', { class: 'id-chip st', style: 'margin-top:28px', title: '改 id（會更新引用）', onclick: () => renameItem(coll, x.id) }, x.id),
-        keys.map(k => h('div', { style: 'flex:1;min-width:160px' }, field(n.item.fields[k], `${coll}/${x.id}/${k}`, x[k]))),
-        iconBtn('delete', '刪除', () => removeItem(coll, x), 'sm'))),
-      h('div', {}, h('button', { class: 'btn tonal has-icon st', onclick: async () => {
+      h('div', { class: `stable ${cls}` },
+        h('span', { class: 'label-m muted' }, 'id'), heads.map(t => h('span', { class: 'label-m muted' }, t)), h('span'),
+        S.doc[coll].map(x => [
+          h('button', { class: 'id-chip st', title: '改 id（會更新引用）', onclick: () => renameItem(coll, x.id) }, x.id),
+          cells(x), iconBtn('delete', '刪除', () => removeItem(coll, x), 'sm'),
+        ])),
+      h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn tonal has-icon st', onclick: async () => {
         const id = await askText(`新增${n.label}`, 'id（英數、_、-）');
         if (id && await structural({ op: 'add', path: coll, value: { id } })) renderDetail(true);
-      } }, svg('add'), `新增${n.label}`))));
+      } }, svg('add'), `新增${n.label}`)));
   };
+  const axes = table('axes', 'axes', ['名稱', '計入平均'], x => [
+    textCell(`axes/${x.id}/name`, x.name, '名稱'),
+    h('label', { class: 'switch', 'data-path': `axes/${x.id}/noAvg` },
+      h('input', { type: 'checkbox', role: 'switch', 'aria-label': `${x.name} 計入平均`, checked: !x.noAvg, onchange: e => save(`axes/${x.id}/noAvg`, !e.target.checked, 0) })),
+  ]);
+  const stanceAxes = table('stanceAxes', 'stance', ['負向（左）', '正向（右）'], x => [
+    textCell(`stanceAxes/${x.id}/left`, x.left, '負向'),
+    textCell(`stanceAxes/${x.id}/right`, x.right, '正向'),
+  ]);
   const places = h('section', { class: 'card' }, h('h3', {}, '地點'), h('p', { class: 'hint body-s muted' }, '改名會同步更新所有角色的所在地'),
     h('div', { class: 'chips' }, S.doc.places.map(p => h('span', { class: 'chip' },
       h('button', { class: 'x', style: 'width:auto', title: '改名', onclick: async () => {
@@ -462,7 +615,7 @@ function settingsView() {
   const rules = h('section', { class: 'card' }, h('h3', {}, ROOT.fields.rules.label), h('p', { class: 'hint body-s muted' }, ROOT.fields.rules.hint),
     linesInput('rules', S.doc.rules));
   return [h('div', { class: 'headline-s', style: 'margin-bottom:24px' }, '設定'),
-    objRows('axes', ['name', 'noAvg']), objRows('stanceAxes', ['left', 'right']), places, rules];
+    h('div', { class: 'settings' }, axes, stanceAxes, places, rules)];
 }
 
 // ---------- 啟動 ----------
