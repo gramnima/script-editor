@@ -52,7 +52,7 @@ export const tagOf = (coll, id) => `{{${TAG[coll] ? TAG[coll] + ':' : ''}${id}}}
 export const mapTags = (s, fn) => s.replace(TAG_RE, (m, k, name, num) => fn(k ? KIND[k] : 'numbers', k ? name : num, m) ?? m);
 // 引用的純文字：地點是名稱，角色與生物是名字，數字是值
 export function plainOf(coll, item) {
-  return coll === 'chars' || coll === 'mobs' ? item.name : coll === 'numbers' ? String(item.value) : String(item);
+  return coll === 'chars' || coll === 'mobs' ? item.name : coll === 'places' ? item.id : coll === 'numbers' ? String(item.value) : String(item);
 }
 // 走訪所有字串；fn(s, path) 回傳不同的字串就寫回
 function eachString(doc, fn) {
@@ -69,6 +69,7 @@ const retag = (doc, coll, id, fn) => eachString(doc, s => mapTags(s, (c, x) => (
 // 舊檔案缺少後來新增的頂層集合時補上空清單
 export function upgrade(doc) {
   for (const [k, n] of Object.entries(ROOT.fields)) if (isObj(doc) && !(k in doc)) doc[k] = defaultFor(n, doc);
+  if (Array.isArray(doc.places)) doc.places = doc.places.map(p => typeof p === 'string' ? { id: p, description: '' } : { description: '', ...p });
   return doc;
 }
 
@@ -134,7 +135,7 @@ function walk(n, v, path, doc, err) {
       });
       return;
     }
-    case 'id': if (typeof v !== 'string' || !ID_RE.test(v)) bad('id 只能用英數、_、-'); return;
+    case 'id': if (typeof v !== 'string' || (n.allowSpaces ? !v.trim() || /[\/]/.test(v) : !ID_RE.test(v))) bad(n.allowSpaces ? '地點名稱不可為空或含 /' : 'id 只能用英數、_、-'); return;
     case 'text': case 'longtext': if (typeof v !== 'string') bad('應為字串'); else badTags(doc, v, warn); return;
     case 'tags': case 'lines':
       if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad('應為字串陣列'); else for (const x of v) badTags(doc, x, warn); return;
@@ -252,7 +253,8 @@ export function apply(doc, op) {
       if (!Array.isArray(arr) || !n || n.type !== 'list') throw new OpError(`${segs.join('/')} 不是清單`);
       let item;
       if (n.item.type === 'object') {
-        item = { ...defaultFor(n.item, doc), ...(isObj(op.value) ? op.value : {}) };
+        const value = segs[0] === 'places' && typeof op.value === 'string' ? { id: op.value } : op.value;
+        item = { ...defaultFor(n.item, doc), ...(isObj(value) ? value : {}) };
         if (!item.id) { do item.id = newId(); while (idsOf({ x: arr }, 'x').includes(item.id)); }
       } else item = op.value ?? defaultFor(n.item, doc);
       const at = Number.isInteger(op.at) ? op.at : arr.length;
@@ -285,7 +287,7 @@ export function apply(doc, op) {
       if (idsOf(doc, segs[0]).includes(to)) throw new OpError(`${segs[0]}/${to} 已存在`);
       const from = isObj(value) ? value.id : value;
       if (isObj(value)) {
-        if (!ID_RE.test(to)) throw new OpError('id 只能用英數、_、-');
+        if (segs[0] === 'places' ? (!to.trim() || /[\/]/.test(to)) : !ID_RE.test(to)) throw new OpError(segs[0] === 'places' ? '地點名稱不可為空或含 /' : 'id 只能用英數、_、-');
         value.id = to;
       } else parent[key] = to;
       renameRefs(doc, segs[0], from, to);

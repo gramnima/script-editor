@@ -20,7 +20,7 @@ const num = (label, o = {}) => ({ type: 'number', label, ...o });
 const bool = (label, o = {}) => ({ type: 'bool', label, ...o });
 const stats = (label, o = {}) => ({ type: 'stats', label, keysFrom: 'axes', min: STAT_MIN, max: STAT_MAX, ...o });
 const stance = (label, o = {}) => ({ type: 'stance', label, keysFrom: 'stanceAxes', min: STANCE_MIN, max: STANCE_MAX, ...o });
-const id = () => ({ type: 'id', label: 'ID' });
+const id = (o = {}) => ({ type: 'id', label: 'ID', ...o });
 const obj = (fields, o = {}) => ({ type: 'object', fields, ...o });
 const list = (label, item, o = {}) => ({ type: 'list', label, item, ...o });
 
@@ -102,6 +102,11 @@ const ROUTE = obj({
   note: long('備註', { hint: '路況、交通方式等' }),
 });
 
+const PLACE = obj({
+  id: id({ allowSpaces: true, hint: '地點名稱；角色、路線與文字引用以此為準' }),
+  description: long('說明'),
+}, { title: 'id' });
+
 const NUMBER = obj({
   id: id(),
   label: text('說明'),
@@ -122,7 +127,7 @@ export const ROOT = obj({
   numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用，地點 {{place:名稱}}、角色 {{char:id}}、生物 {{mob:id}}，輸入 {{ 可挑選；文件用 <!--n:id-->值<!--/n-->' }),
   axes: list('能力軸', AXIS, { group: 'settings' }),
   stanceAxes: list('立場軸', STANCE_AXIS, { group: 'settings' }),
-  places: list('地點', text('地點'), { group: 'routes' }), // 在地圖頁管理
+  places: list('地點', PLACE, { group: 'routes' }), // 在地圖頁管理
   rules: list('演出規則', long('規則'), { group: 'settings', hint: '每條都放進所有 NPC 提示的最前面' }),
 });
 

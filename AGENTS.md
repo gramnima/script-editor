@@ -12,6 +12,7 @@ node bin/cast.js add rels '{"from":"a","to":"g","dir":"one","text":"…"}'
 node bin/cast.js mv secrets/s1 sunDecay    # 改 id，引用一起改
 node bin/cast.js check                     # exit 1 = 有錯
 node bin/cast.js prompt a --context "晚上有狼嗎"
+node bin/cast.js add places '{"id":"村莊","description":"河谷旁的小聚落"}' # 地點與說明
 node bin/cast.js add routes '{"from":"村莊","to":"城市","dist":10}'   # 地圖路線（地點在 places）
 node bin/cast.js path 村莊 城市            # 最短路徑 {dist, places, routes}
 node bin/cast.js set chars/a/notes "常去 {{place:城市}} 找 {{char:g}}"   # 文字引用；改名自動跟著改，刪除時換成純文字

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { read, commit, undo } from '../src/store.js';
-import { get, validate, refsTo, splitPath, shortestPath, OpError } from '../src/model.js';
+import { get, validate, refsTo, splitPath, shortestPath, OpError, idsOf } from '../src/model.js';
 import { ROOT, describe, schemaAt } from '../src/schema.js';
 import { buildPrompt, syncNumbers } from '../src/prompt.js';
 import { serve } from '../src/server.js';
@@ -78,7 +78,7 @@ try {
     case 'path': {
       need(2, 'path <地點> <地點>');
       const doc = read(file).doc;
-      for (const p of args.slice(0, 2)) if (!doc.places.includes(p)) fail(`沒有地點 ${p}`);
+      for (const p of args.slice(0, 2)) if (!idsOf(doc, 'places').includes(p)) fail(`沒有地點 ${p}`);
       const r = shortestPath(doc, args[0], args[1]);
       if (!r) fail(`${args[0]} 到 ${args[1]} 沒有路線相連`);
       out(r); break;
