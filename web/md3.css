@@ -178,7 +178,7 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 @media (max-width: 1100px) { .grid.radar-grid { grid-template-columns: 1fr; } .radar-grid > .radar { grid-column: 1; grid-row: auto; max-width: 320px; } }
 
 /* 關係圖 */
-.relgraph { width: 100%; height: auto; aspect-ratio: 800 / 440; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
+.relgraph { width: 100%; height: auto; max-height: calc(100vh - 220px); aspect-ratio: 480 / 600; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
 .relgraph .edge { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 2; cursor: pointer; }
 .relgraph .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
 .relgraph g.e:hover .edge { stroke: var(--md-sys-color-on-surface); }
@@ -200,8 +200,8 @@ table.matrix { border-collapse: collapse; font: 400 14px/20px var(--font); }
 .matrix th.rh { text-align: left; padding: 8px 12px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; cursor: pointer; }
 .matrix tr.sel th.rh { color: var(--md-sys-color-primary); }
 .matrix td button { width: 48px; height: 40px; border: 0; background: none; color: var(--md-sys-color-outline); font: 500 14px var(--mono); }
-.matrix td button[aria-pressed="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.matrix td.sum, .matrix th.sum { padding: 0 12px; font: 500 12px var(--mono); color: var(--md-sys-color-on-surface-variant); }
+.matrix td button { display: inline-grid; place-items: center; }
+.matrix td button[aria-checked="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 
 /* prompt preview */
 pre.prompt { margin: 0; padding: 20px; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); font: 400 13px/20px var(--mono); white-space: pre-wrap; word-break: break-word; }
@@ -217,3 +217,31 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 .err-list code { font: 400 12px/16px var(--mono); color: var(--md-sys-color-error); }
 #snack { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; min-width: 288px; max-width: 560px; padding: 14px 16px; border-radius: var(--shape-xs); background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface); box-shadow: 0 3px 6px rgb(0 0 0 / .3); transition: all var(--motion); white-space: pre-line; }
 #snack.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 詳情頁內容寬度上限：輸入框不要橫跨整個螢幕 */
+.pane.detail > .dhead, .pane.detail > .tabs, .pane.detail > .card, .pane.detail > .stack { max-width: 960px; }
+.pane.detail > .card:has(.matrix) { max-width: none; }
+
+/* 關係頁：表單左、關係圖固定在右 */
+.split { display: grid; grid-template-columns: minmax(0, 720px) minmax(320px, 440px); gap: 24px; align-items: start; }
+.split-side { position: sticky; top: 0; }
+.split-side > .card { margin: 0; }
+@media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .split-side { position: static; } }
+
+/* 雙把手範圍滑桿 */
+.dual { position: relative; height: 24px; }
+.dual .track, .dual .fill { position: absolute; top: 10px; height: 4px; border-radius: 2px; }
+.dual .track { left: 0; right: 0; background: var(--md-sys-color-surface-container-highest); }
+.dual .fill { background: var(--md-sys-color-primary); }
+.dual input { position: absolute; inset: 0; margin: 0; width: 100%; height: 24px; appearance: none; -webkit-appearance: none; background: none; pointer-events: none; }
+.dual input::-webkit-slider-runnable-track { background: none; }
+.dual input::-moz-range-track { background: none; }
+.dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: var(--md-sys-color-primary); border: 0; cursor: pointer; }
+.dual input::-moz-range-thumb { pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: var(--md-sys-color-primary); border: 0; cursor: pointer; }
+.dual input:focus-visible { outline: 0; }
+.dual input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--md-sys-color-secondary); outline-offset: 2px; }
+.dual input::-webkit-slider-runnable-track { height: 24px; }
+
+.sliders:has(.dual) { grid-template-columns: max-content 1fr 6.5em; }
+.tf .dual input, .tf .dual input:focus, .tf .dual input:hover { min-height: 0; padding: 0; border: 0; }
+.dual .track { background: var(--md-sys-color-outline-variant); }

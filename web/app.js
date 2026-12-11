@@ -219,7 +219,7 @@ const GROUPS = {
   ],
   mobs: [
     ['基本', ['name', 'cat', 'region', 'time', 'rarity', 'group', 'summary', 'notes']],
-    ['能力範圍', ['min', 'max', '@radar']],
+    ['能力範圍', ['@range', '@radar']],
     ['戰鬥', ['behavior', 'parts']],
   ],
 };
@@ -229,9 +229,13 @@ function detailView() {
   if (S.view === 'settings') return settingsView();
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
-  if (!item && coll === 'rels') return [relGraph(null)];
+  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null)))];
   if (!item && coll === 'secrets') return [secretMatrix(null)];
   if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
+  return itemCards(coll, n, item);
+}
+
+function itemCards(coll, n, item) {
   const base = `${coll}/${item.id}`;
 
   const head = h('div', { class: 'dhead' },
@@ -250,11 +254,10 @@ function detailView() {
   }
   const groups = GROUPS[coll] ?? [['', Object.keys(n.item.fields).filter(k => k !== 'id')]];
   for (const [title, keys] of groups) {
-    const cell = k => k === '@rels' ? relsOf(item) : k === '@radar' ? radarOf(n, item) : field(n.item.fields[k], `${base}/${k}`, item[k]);
+    const cell = k => k === '@rels' ? relsOf(item) : k === '@radar' ? radarOf(n, item) : k === '@range' ? rangeSliders(n, base, item) : field(n.item.fields[k], `${base}/${k}`, item[k]);
     out.push(h('section', { class: 'card' }, title ? h('h3', {}, title) : null,
       h('div', { class: `grid ${keys.includes('@radar') ? 'radar-grid' : ''}` }, keys.map(cell))));
   }
-  if (coll === 'rels') out.splice(1, 0, relGraph(item.id));
   if (coll === 'secrets') out.splice(1, 0, secretMatrix(item.id));
   return out;
 }
@@ -380,6 +383,29 @@ function slidersStats(n, path, value) {
     ];
   }));
 }
+// 生物：同一條軌道上兩個把手 = 下限 / 上限
+function rangeSliders(n, base, item) {
+  const { min: lo, max: hi } = n.item.fields;
+  const fmt = (a, b) => `${GRADES[a - 1] ?? '?'} ～ ${GRADES[b - 1] ?? '?'}`;
+  return h('div', { class: 'tf wide', 'data-path': `${base}/min` }, h('span', { class: 'lab' }, `${lo.label} ～ ${hi.label}`),
+    h('div', { class: 'sliders' }, S.doc[lo.keysFrom].flatMap(a => {
+      const pl = `${base}/min/${a.id}`, ph = `${base}/max/${a.id}`;
+      let vl = item.min?.[a.id] ?? lo.min, vh = item.max?.[a.id] ?? hi.max;
+      const val = h('span', { class: 'val' }, fmt(vl, vh));
+      const fill = h('span', { class: 'fill' });
+      const paint = () => { const pc = v => (v - lo.min) / (lo.max - lo.min) * 100; fill.style.left = `${pc(vl)}%`; fill.style.right = `${100 - pc(vh)}%`; val.textContent = fmt(vl, vh); };
+      const local = (p, v) => { try { apply(S.doc, { op: 'set', path: p, value: v }); } catch {} radarRefresh?.(); };
+      const inL = h('input', { type: 'range', min: lo.min, max: lo.max, step: 1, value: vl, 'data-path': pl, 'aria-label': `${a.name} ${lo.label}`,
+        oninput: e => { vl = Math.min(+e.target.value, vh); e.target.value = vl; paint(); local(pl, vl); }, onchange: () => save(pl, vl, 0) });
+      const inH = h('input', { type: 'range', min: hi.min, max: hi.max, step: 1, value: vh, 'data-path': ph, 'aria-label': `${a.name} ${hi.label}`,
+        oninput: e => { vh = Math.max(+e.target.value, vl); e.target.value = vh; paint(); local(ph, vh); }, onchange: () => save(ph, vh, 0) });
+      // 兩把手重疊時，靠右半段讓下限在上層，否則兩個都在最大值會卡住
+      const paint2 = () => { paint(); inL.style.zIndex = vl === vh && vl > (lo.min + lo.max) / 2 ? 2 : ''; };
+      inL.addEventListener('input', paint2); inH.addEventListener('input', paint2);
+      paint2();
+      return [h('span', {}, a.name, a.noAvg ? h('span', { class: 'body-s muted' }, '（不計平均）') : null), h('div', { class: 'dual' }, h('span', { class: 'track' }), fill, inL, inH), val];
+    })));
+}
 function slidersStance(n, path, value) {
   const fmt = v => (v > 0 ? `+${v}` : String(v));
   return h('div', { class: 'sliders stance' }, S.doc[n.keysFrom].flatMap(a => {
@@ -449,12 +475,12 @@ function radarOf(n, item) {
 const POS_KEY = 'cast.relgraph.pos';
 const relPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
 function relGraph(selId) {
-  const W = 800, H = 440, NR = 24;
+  const W = 480, H = 600, NR = 22;
   const chars = S.doc.chars;
   chars.forEach((c, i) => {
     if (relPos[c.id]) return;
     const a = -Math.PI / 2 + i * 2 * Math.PI / chars.length;
-    relPos[c.id] = { x: W / 2 + 300 * Math.cos(a), y: H / 2 + 170 * Math.sin(a) };
+    relPos[c.id] = { x: W / 2 + 190 * Math.cos(a), y: H / 2 + 250 * Math.sin(a) };
   });
   const sel = S.doc.rels.find(r => r.id === selId);
   let hover = null;
@@ -529,14 +555,12 @@ function secretMatrix(selId) {
     renderDetail(true);
   };
   return h('section', { class: 'card' }, h('h3', {}, '誰知道哪些秘密'),
-    h('p', { class: 'hint body-s muted' }, '1 = 該角色的 knows 包含此秘密，點格子切換'),
+    h('p', { class: 'hint body-s muted' }, '勾選 = 該角色知道此秘密（寫入角色的 knows）'),
     secrets.length ? h('div', { class: 'matrix-wrap' }, h('table', { class: 'matrix' },
-      h('thead', {}, h('tr', {}, h('th', {}), chars.map(c => h('th', { title: `${c.name}（${c.id}）` }, c.name)), h('th', { class: 'sum' }, 'Σ'))),
+      h('thead', {}, h('tr', {}, h('th', {}), chars.map(c => h('th', { title: `${c.name}（${c.id}）` }, c.name)))),
       h('tbody', {}, secrets.map(x => h('tr', { class: x.id === selId ? 'sel' : '' },
         h('th', { class: 'rh st', title: x.text, onclick: () => nav('secrets', x.id) }, titleOf('secrets', x)),
-        chars.map(c => { const on = c.knows.includes(x.id); return h('td', {}, h('button', { class: 'st', 'aria-pressed': String(on), 'aria-label': `${c.name} 知道「${titleOf('secrets', x)}」`, onclick: () => toggle(c, x.id) }, on ? '1' : '0')); }),
-        h('td', { class: 'sum' }, chars.filter(c => c.knows.includes(x.id)).length)))),
-      h('tfoot', {}, h('tr', {}, h('th', { class: 'sum' }, 'Σ'), chars.map(c => h('td', { class: 'sum' }, c.knows.length)), h('td'))))) : h('p', { class: 'muted' }, '還沒有秘密'));
+        chars.map(c => { const on = c.knows.includes(x.id); return h('td', {}, h('button', { class: 'st', role: 'switch', 'aria-checked': String(on), 'aria-label': `${c.name} 知道「${titleOf('secrets', x)}」`, onclick: () => toggle(c, x.id) }, on ? svg('check') : null)); })))))) : h('p', { class: 'muted' }, '還沒有秘密'));
 }
 
 // ---------- 提示預覽 ----------
