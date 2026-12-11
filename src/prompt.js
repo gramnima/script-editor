@@ -2,15 +2,16 @@
 // 結構參考 Character Card V2/V3 + Lorebook：
 //   規則 → 世界（常駐 lore + 命中 keys 的 lore）→ 角色卡 → 口吻與範例 → 秘密 → 關係
 import { GRADES } from './schema.js';
+import { mapTags, idsOf, plainOf } from './model.js';
 
 const grade = v => GRADES[v - 1] ?? String(v);
 
-// {{id}} → numbers 的值；回傳未定義的 id 以便警告
-export function expandNumbers(doc, s, missing = new Set()) {
-  return s.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (m, id) => {
-    const n = doc.numbers.find(x => x.id === id);
-    if (!n) { missing.add(id); return m; }
-    return String(n.value);
+// {{id}} → 數字的值，{{place:名稱}} → 地點名，{{char:id}} → 角色名；未定義的引用原樣保留並記入 missing
+export function expandRefs(doc, s, missing = new Set()) {
+  return mapTags(s, (coll, id, m) => {
+    const i = idsOf(doc, coll).indexOf(id);
+    if (i < 0) { missing.add(m); return m; }
+    return plainOf(coll, doc[coll][i]);
   });
 }
 
@@ -90,7 +91,7 @@ export function buildPrompt(doc, charId, { context = '' } = {}) {
   add('你與其他人的關係', relLines(doc, c).map(l => `- ${l}`));
 
   const missing = new Set();
-  for (const s of sections) s.body = expandNumbers(doc, s.body, missing);
+  for (const s of sections) s.body = expandRefs(doc, s.body, missing);
   const text = sections.map(s => `## ${s.title}\n${s.body}`).join('\n\n');
   return { text, sections, used, missing: [...missing] };
 }

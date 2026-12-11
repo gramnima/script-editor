@@ -42,6 +42,30 @@ export function idsOf(doc, coll) {
   return (doc[coll] ?? []).map(x => (isObj(x) ? x.id : x));
 }
 
+// ---- 文字引用 ----
+// 數字 {{id}}、地點 {{place:名稱}}、角色 {{char:id}}、生物 {{mob:id}}
+const TAG = { numbers: '', places: 'place', chars: 'char', mobs: 'mob' };
+const KIND = { place: 'places', char: 'chars', mob: 'mobs' };
+const TAG_RE = /\{\{\s*(?:(place|char|mob)\s*:\s*([^{}]+?)|([A-Za-z0-9_-]+))\s*\}\}/g;
+export const tagOf = (coll, id) => `{{${TAG[coll] ? TAG[coll] + ':' : ''}${id}}}`;
+// 對字串裡每個引用呼叫 fn(coll, id, match)；fn 回傳字串就取代，否則保留原文
+export const mapTags = (s, fn) => s.replace(TAG_RE, (m, k, name, num) => fn(k ? KIND[k] : 'numbers', k ? name : num, m) ?? m);
+// 引用的純文字：地點是名稱，角色與生物是名字，數字是值
+export function plainOf(coll, item) {
+  return coll === 'chars' || coll === 'mobs' ? item.name : coll === 'numbers' ? String(item.value) : String(item);
+}
+// 走訪所有字串；fn(s, path) 回傳不同的字串就寫回
+function eachString(doc, fn) {
+  const visit = (obj, key, path) => {
+    const v = obj[key];
+    if (typeof v === 'string') { const r = fn(v, path); if (r !== v) obj[key] = r; }
+    else if (Array.isArray(v)) v.forEach((x, i) => visit(v, i, `${path}/${isObj(x) && typeof x.id === 'string' ? x.id : i}`));
+    else if (isObj(v)) for (const k of Object.keys(v)) if (k !== 'id') visit(v, k, `${path}/${k}`);
+  };
+  for (const k of Object.keys(ROOT.fields)) if (k in doc) visit(doc, k, k);
+}
+const retag = (doc, coll, id, fn) => eachString(doc, s => mapTags(s, (c, x) => (c === coll && x === id ? fn() : undefined)));
+
 // 舊檔案缺少後來新增的頂層集合時補上空清單
 export function upgrade(doc) {
   for (const [k, n] of Object.entries(ROOT.fields)) if (isObj(doc) && !(k in doc)) doc[k] = defaultFor(n, doc);
@@ -72,7 +96,8 @@ export function shortestPath(doc, from, to) {
 // ---- 驗證 ----
 export function validate(doc) {
   const errs = [];
-  const err = (path, msg) => errs.push({ path, msg });
+  // warn：只提示、不擋寫入（例如打字中還沒寫完的 {{…}}）
+  const err = (path, msg, warn) => errs.push(warn ? { path, msg, warn } : { path, msg });
   walk(ROOT, doc, '', doc, err);
   // 跨欄位規則
   for (const m of doc.mobs ?? []) for (const k of Object.keys(m.min ?? {}))
@@ -87,6 +112,7 @@ export function validate(doc) {
 function walk(n, v, path, doc, err) {
   const t = n.type;
   const bad = msg => err(path, msg);
+  const warn = msg => err(path, msg, true);
   switch (t) {
     case 'object': {
       if (!isObj(v)) return bad('應為物件');
@@ -109,9 +135,9 @@ function walk(n, v, path, doc, err) {
       return;
     }
     case 'id': if (typeof v !== 'string' || !ID_RE.test(v)) bad('id 只能用英數、_、-'); return;
-    case 'text': case 'longtext': if (typeof v !== 'string') bad('應為字串'); return;
+    case 'text': case 'longtext': if (typeof v !== 'string') bad('應為字串'); else badTags(doc, v, warn); return;
     case 'tags': case 'lines':
-      if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad('應為字串陣列'); return;
+      if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad('應為字串陣列'); else for (const x of v) badTags(doc, x, warn); return;
     case 'select': if (!n.options.includes(v)) bad(`應為 ${n.options.join(' / ')}`); return;
     case 'ref': if (!idsOf(doc, n.to).includes(v)) bad(`引用不存在：${n.to}/${v}`); return;
     case 'refs': {
@@ -137,10 +163,23 @@ function walk(n, v, path, doc, err) {
   }
 }
 
+function badTags(doc, s, bad) {
+  mapTags(s, (c, id, m) => { if (!idsOf(doc, c).includes(id)) bad(`引用不存在：${m}`); });
+}
+
 // ---- 引用 ----
-// 找出所有引用 coll/id 的位置
+// 找出所有引用 coll/id 的位置；文字裡的 {{…}} 是 kind 'text'（自己內文引用自己不算）
 export function refsTo(doc, coll, id) {
   const out = [];
+  if (coll in TAG) {
+    const own = `${coll}/${id}/`;
+    eachString(doc, (s, path) => {
+      let hit = false;
+      mapTags(s, (c, x) => { if (c === coll && x === id) hit = true; });
+      if (hit && !path.startsWith(own)) { const [rc, item] = path.split('/'); out.push({ coll: rc, field: path.split('/').slice(2).join('/'), kind: 'text', item, path }); }
+      return s;
+    });
+  }
   for (const rf of refFields(coll)) for (const item of doc[rf.coll] ?? []) {
     const v = item[rf.field];
     const hit = rf.kind === 'ref' ? v === id : rf.kind === 'refs' ? v?.includes(id) : v && id in v;
@@ -157,10 +196,12 @@ function renameRefs(doc, coll, from, to) {
     else if (rf.kind === 'keys' && v && from in v)
       item[rf.field] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k === from ? to : k, x]));
   }
+  if (coll in TAG) retag(doc, coll, from, () => tagOf(coll, to));
 }
 
-// 刪除引用。ref（單值、必填）的持有者連同刪除：例如刪角色會刪掉它的關係
-function dropRefs(doc, coll, id) {
+// 刪除引用。ref（單值、必填）的持有者連同刪除：例如刪角色會刪掉它的關係；文字引用換成純文字
+function dropRefs(doc, coll, id, item) {
+  if (coll in TAG) retag(doc, coll, id, () => plainOf(coll, item));
   for (const rf of refFields(coll)) {
     if (rf.kind === 'ref') doc[rf.coll] = doc[rf.coll].filter(x => x[rf.field] !== id);
     else for (const item of doc[rf.coll]) {
@@ -228,7 +269,7 @@ export function apply(doc, op) {
           if (used.length && !op.cascade)
             throw new OpError(`仍被引用（加 cascade 一併清除）`, used.map(u => ({ path: u.path, msg: '引用中' })));
           parent.splice(key, 1);
-          dropRefs(doc, segs[0], id);
+          dropRefs(doc, segs[0], id, value);
         } else parent.splice(key, 1);
       } else {
         if (schemaAt(segs.slice(0, -1))?.type === 'object') throw new OpError('欄位不能刪；用 set 清空');
@@ -269,7 +310,7 @@ export function applyChecked(doc, op, { force = false } = {}) {
   if (errors.length && !force) {
     // 只擋這個 op 新造成的錯誤，既有錯誤不阻擋編輯
     const before = new Set(validate(doc).map(e => e.path + e.msg));
-    const fresh = errors.filter(e => !before.has(e.path + e.msg));
+    const fresh = errors.filter(e => !e.warn && !before.has(e.path + e.msg));
     if (fresh.length) throw new OpError('驗證失敗', fresh);
   }
   return { doc: next, ...res, errors };

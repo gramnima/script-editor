@@ -1,8 +1,8 @@
 // 網頁編輯器。表單全部由 schema 產生；寫入一律送 op 給 server（與 CLI 同一條路），
 // server 寫檔後經 SSE 推回，所以 agent 用 CLI 改的東西會即時出現在這裡。
 import { ROOT, GRADES } from '/src/schema.js';
-import { apply, validate, refsTo, get, idsOf, shortestPath } from '/src/model.js';
-import { buildPrompt, loreHit, expandNumbers } from '/src/prompt.js';
+import { apply, validate, refsTo, get, idsOf, shortestPath, tagOf } from '/src/model.js';
+import { buildPrompt, loreHit, expandRefs } from '/src/prompt.js';
 import { ICONS } from '/web/icons.js';
 
 // ---------- DOM 小工具 ----------
@@ -375,7 +375,7 @@ async function renameItem(coll, id) {
 async function removeItem(coll, item) {
   const used = refsTo(S.doc, coll, item.id);
   const body = h('div', {}, h('p', {}, `刪除「${titleOf(coll, item)}」？可用右上角復原。`),
-    used.length ? h('div', {}, h('p', { class: 'muted' }, '以下引用會一併清除（關係會整筆刪掉）：'), h('div', { class: 'err-list' }, used.map(u => h('code', {}, u.path)))) : null);
+    used.length ? h('div', {}, h('p', { class: 'muted' }, '以下引用會一併清除（關係整筆刪掉；文字裡的 {{…}} 換成純文字）：'), h('div', { class: 'err-list' }, used.map(u => h('code', {}, u.path)))) : null);
   if (await dialog('刪除', body, [{ label: '取消', value: '' }, { label: '刪除', value: 'ok', cls: 'filled' }]) !== 'ok') return;
   if (await structural({ op: 'rm', path: `${coll}/${item.id}`, cascade: true })) nav(coll, EDGE[coll] ? S.sel : null);
 }
@@ -407,9 +407,9 @@ const current = path => structuredClone(get(S.doc, path));
 function field(n, path, value) {
   switch (n.type) {
     case 'text': case 'id':
-      return wrap(n, path, h('input', { value, 'data-fk': path, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
+      return wrap(n, path, h('input', { value, 'data-fk': path, 'data-tags': n.type === 'text', oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
     case 'longtext':
-      return wrap(n, path, h('textarea', { value, 'data-fk': path, rows: 3, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
+      return wrap(n, path, h('textarea', { value, 'data-fk': path, 'data-tags': true, rows: 3, oninput: e => save(path, e.target.value), onchange: e => save(path, e.target.value, 0) }));
     case 'number': case 'int':
       return wrap(n, path, h('input', { type: 'number', value, min: n.min, max: n.max, step: n.type === 'int' ? 1 : 'any', 'data-fk': path,
         onchange: e => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) save(path, v, 0); } }));
@@ -464,7 +464,7 @@ function tagsInput(path, value) {
 function linesInput(path, value) {
   return h('div', { class: 'stack' },
     value.map((t, i) => h('div', { class: 'sub-item' },
-      h('textarea', { class: 'grow', rows: 1, value: t, 'data-fk': `${path}:${i}`,
+      h('textarea', { class: 'grow', rows: 1, value: t, 'data-fk': `${path}:${i}`, 'data-tags': true,
         style: 'min-height:48px;border:1px solid var(--md-sys-color-outline);border-radius:4px;padding:12px 16px;background:none;color:inherit;font:inherit;font-size:16px;field-sizing:content;width:100%',
         oninput: e => { const a = current(path); a[i] = e.target.value; save(path, a); },
         onchange: e => { const a = current(path); a[i] = e.target.value; save(path, a, 0); } }),
@@ -755,7 +755,7 @@ function loreSide(l) {
     const x = S.doc.lore.find(y => y.id === l.id) ?? l;
     const hit = loreHit(x, S.ctx);
     status.replaceChildren(h('span', { class: 'chip filter', 'aria-pressed': String(!!hit) }, hit === 'always' ? '常駐：每次都放進提示' : hit ? '命中：這段對話會放進提示' : '未命中：不會放進提示'));
-    pre.textContent = `### ${x.title}\n${expandNumbers(S.doc, x.text)}`;
+    pre.textContent = `### ${x.title}\n${expandRefs(S.doc, x.text)}`;
   };
   update();
   sideRefresh = update;
@@ -769,7 +769,7 @@ function loreSide(l) {
 function secretSide(x) {
   const knowers = S.doc.chars.filter(c => c.knows.includes(x.id));
   const pre = h('pre', { class: 'prompt' });
-  const update = () => { pre.textContent = expandNumbers(S.doc, (S.doc.secrets.find(y => y.id === x.id) ?? x).text); };
+  const update = () => { pre.textContent = expandRefs(S.doc, (S.doc.secrets.find(y => y.id === x.id) ?? x).text); };
   update();
   sideRefresh = update;
   return sideCard(`誰知道（${knowers.length}）`,
@@ -810,7 +810,7 @@ function promptView(c) {
       h('span', { class: 'body-s muted' }, `lore ${r.used.lore.length}／${S.doc.lore.length}`),
       ...r.used.lore.filter(x => x.hit === 'keyed').map(x => h('span', { class: 'chip filter', 'aria-pressed': 'true' }, `觸發：${titleOf('lore', S.doc.lore.find(l => l.id === x.id))}`)),
       h('span', { class: 'body-s muted' }, `秘密 ${r.used.secrets.length}`),
-      r.missing.length ? h('span', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `未定義的數字：${r.missing.join(', ')}`) : '',
+      r.missing.length ? h('span', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `未定義的引用：${r.missing.join(', ')}`) : '',
       h('span', { style: 'flex:1' }),
       h('button', { class: 'btn tonal has-icon st', onclick: () => { navigator.clipboard?.writeText(r.text); snack('已複製提示'); } }, svg('content_copy'), '複製'),
     );
@@ -827,6 +827,56 @@ function promptView(c) {
   return out;
 }
 
+// ---------- 文字引用挑選：在標了 data-tags 的欄位輸入 {{ 跳出數字／地點／角色 ----------
+const TM = { el: null, at: 0, i: 0, opts: [] };
+function tagOptions(q) {
+  const d = S.doc, ql = q.trim().toLowerCase();
+  return [
+    ...d.places.map(p => ({ tag: tagOf('places', p), label: p, kind: '地點' })),
+    ...d.chars.map(c => ({ tag: tagOf('chars', c.id), label: c.name, kind: '角色' })),
+    ...d.mobs.map(m => ({ tag: tagOf('mobs', m.id), label: m.name, kind: '生物' })),
+    ...d.numbers.map(n => ({ tag: tagOf('numbers', n.id), label: `${n.value} ${n.unit}`.trim(), kind: '數字' })),
+  ].filter(o => !ql || (o.tag + o.label).toLowerCase().includes(ql)).slice(0, 8);
+}
+function tagMenu() { return $('#tagmenu') ?? document.body.appendChild(h('div', { id: 'tagmenu', class: 'tagmenu', role: 'listbox' })); }
+function closeTags() { TM.el = null; $('#tagmenu')?.remove(); }
+function paintTags() {
+  const m = tagMenu();
+  m.replaceChildren(...TM.opts.map((o, i) => h('button', { type: 'button', role: 'option', class: i === TM.i ? 'on' : '', 'aria-selected': String(i === TM.i),
+    onmousedown: e => { e.preventDefault(); TM.i = i; pickTag(); } },
+    h('span', { class: 'label-l' }, o.label), h('span', { class: 'body-s muted' }, `${o.kind} ${o.tag}`))));
+  const r = TM.el.getBoundingClientRect();
+  Object.assign(m.style, { left: `${r.left}px`, top: `${r.bottom + 4}px`, minWidth: `${Math.min(r.width, 320)}px` });
+}
+function pickTag() {
+  const el = TM.el, o = TM.opts[TM.i];
+  if (!el || !o) return closeTags();
+  const end = el.selectionStart, v = el.value;
+  el.value = v.slice(0, TM.at) + o.tag + v.slice(end);
+  el.selectionStart = el.selectionEnd = TM.at + o.tag.length;
+  closeTags();
+  el.dispatchEvent(new Event('input', { bubbles: true })); // 走欄位原本的存檔
+}
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.matches?.('[data-tags]')) return;
+  const m = /\{\{([^{}\n]*)$/.exec(el.value.slice(0, el.selectionStart));
+  if (!m || !(TM.opts = tagOptions(m[1])).length) return closeTags();
+  if (TM.el !== el || TM.at !== m.index) TM.i = 0;
+  TM.el = el; TM.at = m.index; TM.i = Math.min(TM.i, TM.opts.length - 1);
+  paintTags();
+});
+document.addEventListener('keydown', e => {
+  if (!TM.el || e.target !== TM.el || e.isComposing) return;
+  const k = e.key;
+  if (k === 'ArrowDown' || k === 'ArrowUp') TM.i = (TM.i + (k === 'ArrowDown' ? 1 : -1) + TM.opts.length) % TM.opts.length, paintTags();
+  else if (k === 'Enter' || k === 'Tab') pickTag();
+  else if (k === 'Escape') closeTags();
+  else return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
+document.addEventListener('focusout', e => { if (e.target === TM.el) closeTags(); });
+
 // ---------- 地點（地圖節點，也是角色的所在地）----------
 async function renamePlace(p) {
   const to = await askText('地點改名', '新名稱（角色所在地與路線會一起更新）', p);
@@ -842,9 +892,10 @@ async function addPlace() {
 }
 // 有角色住的地點不能刪；只被路線引用時連路線一起刪
 async function deletePlace(p) {
-  const used = refsTo(S.doc, 'places', p), chars = used.filter(u => u.coll === 'chars');
+  const used = refsTo(S.doc, 'places', p), chars = used.filter(u => u.coll === 'chars' && u.kind === 'ref');
   if (chars.length) return snack(`還有角色在「${p}」：${chars.map(u => charName(u.item)).join('、')}`);
-  const body = h('p', {}, used.length ? `刪除「${p}」和它的 ${used.length} 條路線？可用右上角復原。` : `刪除「${p}」？可用右上角復原。`);
+  const routes = used.filter(u => u.coll === 'routes').length, texts = used.filter(u => u.kind === 'text').length;
+  const body = h('p', {}, `刪除「${p}」${routes ? `和它的 ${routes} 條路線` : ''}？${texts ? `文字裡 ${texts} 處 ${tagOf('places', p)} 會換成純文字。` : ''}可用右上角復原。`);
   if (await dialog('刪除地點', body, [{ label: '取消', value: '' }, { label: '刪除', value: 'ok', cls: 'filled' }]) !== 'ok') return;
   if (await structural({ op: 'rm', path: `places/${p}`, cascade: true })) nav('routes');
 }

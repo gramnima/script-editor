@@ -119,7 +119,7 @@ export const ROOT = obj({
   routes: list('地圖', ROUTE, { icon: 'map', hint: '地點之間的路線與距離' }),
   lore: list('世界觀', LORE, { icon: 'menu_book', hint: '一般人知道的設定' }),
   secrets: list('秘密', SECRET, { icon: 'key', hint: '只有 knows 包含它的角色會拿到' }),
-  numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用；文件用 <!--n:id-->值<!--/n-->' }),
+  numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用，地點 {{place:名稱}}、角色 {{char:id}}、生物 {{mob:id}}，輸入 {{ 可挑選；文件用 <!--n:id-->值<!--/n-->' }),
   axes: list('能力軸', AXIS, { group: 'settings' }),
   stanceAxes: list('立場軸', STANCE_AXIS, { group: 'settings' }),
   places: list('地點', text('地點'), { group: 'routes' }), // 在地圖頁管理

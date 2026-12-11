@@ -14,6 +14,7 @@ node bin/cast.js check                     # exit 1 = 有錯
 node bin/cast.js prompt a --context "晚上有狼嗎"
 node bin/cast.js add routes '{"from":"村莊","to":"城市","dist":10}'   # 地圖路線（地點在 places）
 node bin/cast.js path 村莊 城市            # 最短路徑 {dist, places, routes}
+node bin/cast.js set chars/a/notes "常去 {{place:城市}} 找 {{char:g}}"   # 文字引用；改名自動跟著改，刪除時換成純文字
 ```
 
 - 寫入失敗會輸出 `{"ok":false,"error":…,"errors":[{path,msg}]}` 並以 exit 1 結束，檔案不會被改動。

@@ -88,7 +88,7 @@ try {
       need(1, 'prompt <角色id>');
       const r = buildPrompt(read(file).doc, args[0], { context: flags.context ?? '' });
       if (flags.json) out(r);
-      else { out(r.text); if (r.missing.length) process.stderr.write(`未定義的數字：${r.missing.join(', ')}\n`); }
+      else { out(r.text); if (r.missing.length) process.stderr.write(`未定義的引用：${r.missing.join(', ')}\n`); }
       break;
     }
     case 'set': need(2, 'set <路徑> <值>'); write({ op: 'set', path: args[0], value: parseVal(args[1]) }); break;
