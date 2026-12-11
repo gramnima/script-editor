@@ -426,7 +426,7 @@ function field(n, path, value) {
         items.map(x => { const id = typeof x === 'object' ? x.id : x; return h('option', { value: id, selected: id === value }, typeof x === 'object' ? `${titleOf(n.to, x)}（${id}）` : x); })));
     }
     case 'bool':
-      return h('label', { class: 'switch', 'data-path': path }, h('input', { type: 'checkbox', role: 'switch', checked: value, onchange: e => save(path, e.target.checked, 0) }), h('span', {}, n.label, n.hint ? h('span', { class: 'body-s muted' }, `（${n.hint}）`) : null));
+      return h('label', { class: 'switch field', 'data-path': path }, h('span', { class: 'txt' }, h('span', {}, n.label), n.hint ? h('span', { class: 'body-s muted' }, n.hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: value, onchange: e => save(path, e.target.checked, 0) }));
     case 'tags': return wrap(n, path, tagsInput(path, value), 'wide');
     case 'lines': return wrap(n, path, linesInput(path, value), 'wide');
     case 'refs': return wrap(n, path, h('div', { class: 'chips' }, S.doc[n.to].map(t => {
