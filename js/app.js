@@ -1418,6 +1418,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     });
     drawTheme();
     $('#btn-export').addEventListener('click', exportJson);
+    $('#btn-import').addEventListener('click', () => $('#import-file').click());
     $('#search').addEventListener('input', (ev) => { S.filter = ev.target.value; renderSidebar(); });
     $('#viewer').addEventListener('change', (ev) => { S.viewer = ev.target.value; persistUi(); renderPreview(); });
     $('#preview').addEventListener('click', onDocClick);
