@@ -165,6 +165,7 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 /* 雷達圖 */
 /* 關係 / 地圖：目標下的每條邊 */
 .card.edge .edge-head { margin-bottom: 12px; }
+.pane.detail .place-description { margin-bottom: 48px; }
 .card.edge.sel { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
 /* 地圖：最短路徑 */
 .grid.trip { grid-template-columns: 1fr 1fr; margin-bottom: 12px; }

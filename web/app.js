@@ -171,7 +171,7 @@ function renderList() {
   const rows = T
     ? S.doc[T].map(x => {
       const id = tidOf(x), k = edgesOf(coll, id).length;
-      return { id, title: T === 'chars' ? x.name : x, sub: k ? `${k} 條${UNIT[coll]}` : `沒有${UNIT[coll]}`, avatar: T === 'chars' ? avatarOf('chars', x) : x.slice(0, 2), hay: JSON.stringify(x) };
+      return { id, title: T === 'chars' ? x.name : x.id, sub: T === 'places' ? (x.description || (k ? `${k} 條${UNIT[coll]}` : `沒有${UNIT[coll]}`)) : (k ? `${k} 條${UNIT[coll]}` : `沒有${UNIT[coll]}`), avatar: T === 'chars' ? avatarOf('chars', x) : x.id.slice(0, 2), hay: JSON.stringify(x) };
     })
     : S.doc[coll].map(x => ({ id: x.id, title: titleOf(coll, x), sub: subOf(coll, x), avatar: NO_AVATAR.has(coll) ? null : avatarOf(coll, x), hay: JSON.stringify(x) }));
   const items = rows.filter(r => !q || r.hay.toLowerCase().includes(q) || r.title.toLowerCase().includes(q));
@@ -328,16 +328,19 @@ function edgeDetail(coll) {
     h('div', { class: 'grow' }, h('div', { class: 'headline-s' }, T === 'chars' ? tgt.name : id), h('div', { class: 'body-s muted' }, `${edges.length} 條${unit}`)),
     T === 'chars' ? iconBtn('person', '開啟角色卡', () => nav('chars', id))
       : [iconBtn('edit', '地點改名', () => renamePlace(id)), iconBtn('delete', '刪除地點', () => deletePlace(id))]);
+  const place = T === 'places' ? tgt : null;
   const card = e => h('section', { class: `card edge ${e.id === S.edge ? 'sel' : ''}`, 'data-edge': e.id },
     h('div', { class: 'row edge-head' },
       h('span', { class: 'title-m', style: 'flex:1' }, titleOf(coll, e)),
       h('button', { class: 'id-chip st', title: '改 id（會更新所有引用）', onclick: () => renameItem(coll, e.id) }, e.id),
       iconBtn('delete', `刪除這條${unit}`, () => removeItem(coll, e))),
     h('div', { class: 'grid' }, keys.map(k => field(n.item.fields[k], `${coll}/${e.id}/${k}`, e[k]))));
-  return [head, ...edges.map(card),
+  return [head, ...(place ? [h('section', { class: 'card place-description' }, h('h3', {}, '地點說明'), field(nForPlace(), `places/${id}/description`, place.description))] : []), ...edges.map(card),
     h('div', { class: 'stack', style: 'align-items:flex-start' },
       h('button', { class: 'btn tonal has-icon st', onclick: () => addEdge(coll) }, svg('add'), `新增${unit}`))];
 }
+
+function nForPlace() { return ROOT.fields.places.item.fields.description; }
 
 function itemCards(coll, n, item, wide = false) {
   const base = `${coll}/${item.id}`;
@@ -670,14 +673,14 @@ function relGraph(selId, opt = {}) {
 }
 
 // 地圖：地點 = 節點，路線 = 無向邊（標距離）。點地點 = 選為目標；最短路徑起點預設為目標
-const trip = () => ({ from: S.trip.from ?? (S.doc.places.includes(S.sel) ? S.sel : null), to: S.trip.to });
+const trip = () => ({ from: S.trip.from ?? (idsOf(S.doc, 'places').includes(S.sel) ? S.sel : null), to: S.trip.to });
 const tripPath = () => { const { from, to } = trip(); return from && to && from !== to ? shortestPath(S.doc, from, to) : null; };
 function mapGraph() {
   const path = tripPath(), t = trip(), sel = S.doc.routes.find(r => r.id === S.edge);
   const onPath = new Set(path?.routes ?? []), stops = new Set(path?.places ?? [t.from, t.to].filter(Boolean));
   return graphCard({ posKey: 'cast.mapgraph.pos', title: '地圖', hint: '點地點編輯它的路線 · 拖曳調整位置 · 點線開啟該路線 · 雙擊地點改名',
-    nodes: S.doc.places.map(p => ({ id: p, code: p.slice(0, 2), name: p, hl: stops.has(p) || (sel && (sel.from === p || sel.to === p)),
-      tip: `${p}\n點選編輯它的路線，拖曳移動，雙擊改名` })),
+    nodes: S.doc.places.map(p => ({ id: p.id, code: p.id.slice(0, 2), name: p.id, hl: stops.has(p.id) || (sel && (sel.from === p.id || sel.to === p.id)),
+      tip: `${p.id}${p.description ? `\n${p.description}` : ''}\n點選編輯說明與路線，拖曳移動，雙擊改名` })),
     edges: S.doc.routes.map(r => ({ id: r.id, from: r.from, to: r.to, dir: null, sel: path ? onPath.has(r.id) : r.id === S.edge, label: String(r.dist),
       tip: `${titleOf('routes', r)}：${r.dist}${r.note ? `\n${r.note}` : ''}`, onclick: () => navEdge('routes', r) })),
     onPick: id => nav('routes', id), onOpen: renamePlace });
@@ -686,7 +689,7 @@ function tripCard() {
   const t = trip(), { from, to } = t, path = tripPath();
   const pick = (lab, key) => h('label', { class: 'tf' }, h('span', { class: 'lab' }, lab),
     h('select', { 'data-fk': `trip-${key}`, onchange: e => { S.trip = { ...S.trip, [key]: e.target.value || null }; renderDetail(true); } },
-      h('option', { value: '' }, '—'), S.doc.places.map(p => h('option', { value: p, selected: p === t[key] }, p))));
+      h('option', { value: '' }, '—'), S.doc.places.map(p => h('option', { value: p.id, selected: p.id === t[key] }, p.id))));
   const route = id => S.doc.routes.find(r => r.id === id);
   return sideCard('最短路徑',
     h('div', { class: 'grid trip' }, pick('起點', 'from'), pick('終點', 'to')),
@@ -832,7 +835,7 @@ const TM = { el: null, at: 0, i: 0, opts: [] };
 function tagOptions(q) {
   const d = S.doc, ql = q.trim().toLowerCase();
   return [
-    ...d.places.map(p => ({ tag: tagOf('places', p), label: p, kind: '地點' })),
+    ...d.places.map(p => ({ tag: tagOf('places', p.id), label: p.id, kind: '地點' })),
     ...d.chars.map(c => ({ tag: tagOf('chars', c.id), label: c.name, kind: '角色' })),
     ...d.mobs.map(m => ({ tag: tagOf('mobs', m.id), label: m.name, kind: '生物' })),
     ...d.numbers.map(n => ({ tag: tagOf('numbers', n.id), label: `${n.value} ${n.unit}`.trim(), kind: '數字' })),
@@ -888,7 +891,7 @@ async function renamePlace(p) {
 }
 async function addPlace() {
   const v = await askText('新增地點', '名稱');
-  if (v && await structural({ op: 'add', path: 'places', value: v })) nav('routes', v);
+  if (v && await structural({ op: 'add', path: 'places', value: { id: v } })) nav('routes', v);
 }
 // 有角色住的地點不能刪；只被路線引用時連路線一起刪
 async function deletePlace(p) {
