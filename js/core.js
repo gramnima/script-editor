@@ -153,28 +153,29 @@
     }
     const size = opts.viewBox ? 'width="100%" height="100%"' : `width="${vb[2]}" height="${vb[3]}"`;
     const out = [`<svg class="map-svg flow-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" ${size}>`,
-      `<defs><marker id="fa-${e.id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a7f70"/></marker>` +
-      `<pattern id="fd-${e.id}" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#c9c0b0"/></pattern></defs>`,
-      `<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#f4efe4"/>`,
+      `<defs><marker id="fa-${e.id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="flow-arrow" d="M0,0 L10,5 L0,10 z" fill="#8a7f70"/></marker>` +
+      `<pattern id="fd-${e.id}" width="20" height="20" patternUnits="userSpaceOnUse"><circle class="flow-dot" cx="1" cy="1" r="1" fill="#c9c0b0"/></pattern></defs>`,
+      `<rect class="map-bg" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#f4efe4"/>`,
       `<rect class="flow-bg" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#fd-${e.id})"/>`];
     for (const g of edges) {
       const p = edgePath(byId.get(g.from), byId.get(g.to));
       const sel = opts.sel === g.id;
-      out.push(`<g class="flow-edge" data-edge="${g.id}"><path d="${p.d}" fill="none" stroke="transparent" stroke-width="12"/>` +
-        `<path d="${p.d}" fill="none" stroke="${sel ? '#e0a458' : '#8a7f70'}" stroke-width="${sel ? 3 : 2}" marker-end="url(#fa-${e.id})"/>` +
-        (g.label ? `<text x="${p.mx}" y="${p.my - 6}" text-anchor="middle" font-size="12" fill="#5a5048" paint-order="stroke" stroke="#f4efe4" stroke-width="4">${escHtml(stripLinks(g.label))}</text>` : '') + '</g>');
+      out.push(`<g class="flow-edge${sel ? ' sel' : ''}" data-edge="${g.id}"><path d="${p.d}" fill="none" stroke="transparent" stroke-width="12"/>` +
+        `<path class="flow-line" d="${p.d}" fill="none" stroke="#8a7f70" stroke-width="2" marker-end="url(#fa-${e.id})"/>` +
+        (g.label ? `<text class="flow-elabel" x="${p.mx}" y="${p.my - 6}" text-anchor="middle" font-size="12" fill="#5a5048" paint-order="stroke" stroke="#f4efe4" stroke-width="4">${escHtml(stripLinks(g.label))}</text>` : '') + '</g>');
     }
-    if (opts.pending) out.push(`<path d="${opts.pending}" fill="none" stroke="#e0a458" stroke-width="2" stroke-dasharray="5 4"/>`);
+    if (opts.pending) out.push(`<path class="flow-pending" d="${opts.pending}" fill="none" stroke="#9a5b1e" stroke-width="2" stroke-dasharray="5 4"/>`);
     for (const n of nodes) {
       const t = n.target && idx ? idx.byId.get(n.target) : null;
       const sel = opts.sel === n.id;
       let label = escHtml(nodeText(n, idx));
       const icon = t && TYPES[t.type] ? TYPES[t.type].icon + ' ' : '';
-      let g = `<g class="flow-node" data-node="${n.id}"><title>${label}</title>` +
-        `<rect x="${n.x}" y="${n.y}" width="${NODE_W}" height="${NODE_H}" rx="8" fill="#fffdf8" stroke="${sel ? '#e0a458' : '#8a7f70'}" stroke-width="${sel ? 3 : 1.5}"/>` +
+      let g = `<g class="flow-node${sel ? ' sel' : ''}${t ? ' t-' + t.type : ''}" data-node="${n.id}"><title>${label}</title>` +
+        `<rect class="flow-box" x="${n.x}" y="${n.y}" width="${NODE_W}" height="${NODE_H}" rx="8" fill="#fffdf8" stroke="#8a7f70" stroke-width="1.5"/>` +
+        `<rect class="flow-bar" x="${n.x}" y="${n.y + 8}" width="4" height="${NODE_H - 16}" rx="2" fill="${t ? '#9a5b1e' : 'transparent'}"/>` +
         `<text x="${n.x + NODE_W / 2}" y="${n.y + NODE_H / 2 + 5}" text-anchor="middle" font-size="13" fill="#2b2620">${escHtml(icon)}${label.length > 14 ? label.slice(0, 13) + '…' : label}</text>`;
       if (opts.editor) g += `<circle class="flow-handle in" cx="${n.x}" cy="${n.y + NODE_H / 2}" r="5" fill="#8a7f70"/>` +
-        `<circle class="flow-handle out" data-handle="${n.id}" cx="${n.x + NODE_W}" cy="${n.y + NODE_H / 2}" r="6" fill="#e0a458" stroke="#fff" stroke-width="1.5"/>`;
+        `<circle class="flow-handle out" data-handle="${n.id}" cx="${n.x + NODE_W}" cy="${n.y + NODE_H / 2}" r="6" fill="#9a5b1e" stroke="#fff" stroke-width="1.5"/>`;
       g += '</g>';
       const l = t && opts.link ? opts.link(t) : null;
       out.push(l ? `<a href="${l.href}" class="wl" data-id="${t.id}">${g}</a>` : g);
@@ -191,12 +192,12 @@
     if (e.mode === 'flow') return flowSvg(e, viewer, idx, opts);
     const g = e.grid, S = opts.cell || 24;
     const out = [`<svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.w * S} ${g.h * S}" width="${g.w * S}" height="${g.h * S}">`];
-    out.push(`<rect width="${g.w * S}" height="${g.h * S}" fill="#f4efe4"/>`);
+    out.push(`<rect class="map-bg" width="${g.w * S}" height="${g.h * S}" fill="#f4efe4"/>`);
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
       const t = TERRAIN[g.cells[y * g.w + x]];
       if (t && t.color !== 'transparent') out.push(`<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" fill="${t.color}"/>`);
     }
-    out.push(`<g stroke="rgba(0,0,0,.12)" stroke-width="1">`);
+    out.push(`<g class="map-grid" stroke="rgba(0,0,0,.12)" stroke-width="1">`);
     for (let x = 1; x < g.w; x++) out.push(`<line x1="${x * S}" y1="0" x2="${x * S}" y2="${g.h * S}"/>`);
     for (let y = 1; y < g.h; y++) out.push(`<line x1="0" y1="${y * S}" x2="${g.w * S}" y2="${y * S}"/>`);
     out.push('</g>');
@@ -204,7 +205,7 @@
       const t = p.target && idx ? idx.byId.get(p.target) : null;
       const title = escHtml((p.label || (t ? t.name : '')) + ' (' + coordLabel(p.x, p.y) + ')');
       const cx = p.x * S + S / 2, cy = p.y * S + S / 2;
-      let pin = `<g class="map-pin" data-pin="${i}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="${S * 0.42}" fill="#c0392b" stroke="#fff" stroke-width="2"/>` +
+      let pin = `<g class="map-pin" data-pin="${i}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="${S * 0.42}" fill="#9a5b1e" stroke="#fff" stroke-width="2"/>` +
         `<text x="${cx}" y="${cy + S * 0.16}" text-anchor="middle" font-size="${S * 0.45}" font-weight="bold" fill="#fff">${(e.pins || []).indexOf(p) + 1}</text></g>`;
       const l = t && opts.link ? opts.link(t) : null;
       if (l) pin = `<a href="${l.href}" class="wl" data-id="${t.id}">${pin}</a>`;

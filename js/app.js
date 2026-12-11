@@ -667,12 +667,12 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
   /* ---------- 地圖編輯器 ---------- */
   let mapTool = 'f';
   function renderMapEditor(e) {
-    const wrap = el('div', { class: 'fld map-ed' }, el('label', {}, '🗺 地圖（拖曳刷地形；📍 點格子放標記，再點一次選取）'));
+    const wrap = el('div', { class: 'fld map-ed' }, el('label', {}, '▦ 格子地圖'));
     const save = (o) => { touch(e); changed(Object.assign({ sidebar: false }, o)); };
 
     // 大小
-    const wIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.w, class: 'w', title: '寬' });
-    const hIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.h, class: 'w', title: '高' });
+    const wIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.w, title: '寬' });
+    const hIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.h, title: '高' });
     const resize = () => {
       const w = +wIn.value, h = +hIn.value;
       const lost = (e.pins || []).filter((p) => p.x >= w || p.y >= h).length;
@@ -692,8 +692,9 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       tools.append(el('button', { class: 'mini' + (mapTool === 'pin' ? ' active' : ''), onclick: () => { mapTool = 'pin'; drawTools(); } }, '📍 標記'));
     };
     drawTools();
-    wrap.append(el('div', { class: 'map-bar' }, '寬', wIn, '高', hIn,
-      el('button', { class: 'mini danger', onclick: () => { if (confirm('清空所有地形？（標記保留）')) { e.grid.cells = '.'.repeat(e.grid.w * e.grid.h); save(); renderEditor(); } } }, '清空地形')), tools);
+    wrap.append(el('div', { class: 'map-bar' }, tools, el('span', { class: 'sep' }),
+      el('span', { class: 'muted small' }, '寬'), wIn, el('span', { class: 'muted small' }, '高'), hIn,
+      el('button', { class: 'mini danger', onclick: () => { if (confirm('清空所有地形？（標記保留）')) { e.grid.cells = '.'.repeat(e.grid.w * e.grid.h); save(); renderEditor(); } } }, '清空地形')));
 
     // 畫布
     const canvas = el('div', { class: 'map-canvas' });
@@ -748,14 +749,15 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       if (!e.pins.length) pinList.append(el('div', { class: 'muted small' }, '尚無標記。選 📍 後點地圖上的格子。'));
     };
     drawPins(); draw();
-    wrap.append(el('label', {}, '標記（各自可設定可見性，玩家的劇本只會顯示他看得到的標記）'), pinList);
+    wrap.append(el('div', { class: 'hint' }, '拖曳刷地形；選 📍 標記後點格子放置，再點一次可選取。'),
+      el('label', {}, '標記'), pinList, el('div', { class: 'hint' }, '每個標記可單獨設定可見性，玩家的劇本只會顯示他看得到的標記。'));
     return wrap;
   }
 
   /* ---------- 節點圖編輯器（Vue Flow 風格） ---------- */
   const flowView = {}; // 每張地圖的視窗 { x, y, k }，只存在記憶體
   function renderFlowEditor(e) {
-    const wrap = el('div', { class: 'fld flow-ed' }, el('label', {}, '🔀 節點圖：雙擊空白處新增節點；拖曳節點移動；從右側橘色把手拉線到另一個節點建立通道；拖曳空白處平移、滾輪縮放；Delete 刪除選取'));
+    const wrap = el('div', { class: 'fld flow-ed' }, el('label', {}, '🔀 節點圖'));
     const save = (o) => { touch(e); changed(Object.assign({ sidebar: false }, o)); };
     const view = flowView[e.id] || (flowView[e.id] = { x: -40, y: -40, k: 1 });
     let sel = null, drag = null, pending = null, lastBg = null;
@@ -853,7 +855,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     };
     const zoomBy = (f) => { const [w, h] = size(); const cx = view.x + w / view.k / 2, cy = view.y + h / view.k / 2; view.k = Math.max(0.25, Math.min(3, view.k * f)); view.x = cx - w / view.k / 2; view.y = cy - h / view.k / 2; draw(); };
     const zoomLbl = el('span', { class: 'muted small' });
-    const controls = el('div', { class: 'flow-controls' },
+    const controls = el('div', { class: 'map-bar' },
       el('button', { class: 'mini', title: '放大', onclick: () => zoomBy(1.2) }, '＋'),
       el('button', { class: 'mini', title: '縮小', onclick: () => zoomBy(1 / 1.2) }, '－'),
       el('button', { class: 'mini', title: '全部顯示', onclick: fit }, '⤢'), zoomLbl);
@@ -878,7 +880,9 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
         el('button', { class: 'mini danger', title: '刪除', onclick: removeSel }, '✕')));
     }
 
-    wrap.append(controls, canvas, inspector);
+    wrap.append(controls, canvas,
+      el('div', { class: 'hint' }, '雙擊空白處新增節點；拖曳節點移動；從右側把手拉線到另一個節點建立通道；拖曳空白處平移、滾輪縮放；Delete 刪除選取。'),
+      el('label', {}, '選取項目'), inspector);
     drawInsp();
     requestAnimationFrame(() => { if (!flowView[e.id].fitted && e.nodes.length) { flowView[e.id].fitted = true; fit(); } else draw(); });
     return wrap;
