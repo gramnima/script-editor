@@ -4,6 +4,7 @@
   const C = window.Core;
   const KEY = 'trpg-script-editor:project';
   const UI_KEY = 'trpg-script-editor:ui';
+  const THEME_KEY = 'trpg-script-editor:theme';
 
   /* ================= 狀態 ================= */
   const S = {
@@ -1000,7 +1001,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     const mk = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
     const defs = mk('defs', {});
     const marker = mk('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 22, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
-    marker.append(mk('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#a99' }));
+    marker.append(mk('path', { d: 'M0,0 L10,5 L0,10 z', style: 'fill: var(--edge-rel)' }));
     defs.append(marker); svg.append(defs);
     const gE = mk('g', {}), gN = mk('g', {});
     svg.append(gE, gN);
@@ -1166,6 +1167,18 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
   function bind() {
     $$('#tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
     $('#btn-undo').addEventListener('click', undo);
+    const themeBtn = $('#btn-theme');
+    const drawTheme = () => {
+      const dark = document.documentElement.dataset.theme !== 'light';
+      themeBtn.textContent = dark ? '☀️ 淺色' : '🌙 深色';
+    };
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem(THEME_KEY, next);
+      drawTheme();
+    });
+    drawTheme();
     $('#btn-export').addEventListener('click', exportJson);
     $('#search').addEventListener('input', (ev) => { S.filter = ev.target.value; renderSidebar(); });
     $('#viewer').addEventListener('change', (ev) => { S.viewer = ev.target.value; persistUi(); renderPreview(); });

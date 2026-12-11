@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRPG 劇本編輯器</title>
 <link rel="stylesheet" href="css/style.css">
+<script>
+  // 在繪製前套用主題，避免閃一下白畫面（預設深色）
+  document.documentElement.dataset.theme = localStorage.getItem('trpg-script-editor:theme') || 'dark';
+</script>
 </head>
 <body>
 <header id="topbar">
@@ -18,6 +22,7 @@
     <button data-tab="project">⚙️ 專案</button>
   </nav>
   <div class="top-actions">
+    <button id="btn-theme" title="切換深色／淺色模式"></button>
     <button id="btn-undo" title="復原（Ctrl+Shift+Z 或 Alt+Z）">↶ 復原</button>
     <button id="btn-export" title="下載整個專案 JSON">⬇ 匯出</button>
     <span id="save-status" class="muted"></span>
