@@ -229,7 +229,7 @@ function detailView() {
   if (S.view === 'settings') return settingsView();
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
-  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null)))];
+  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null), relFocus(item?.id ?? null)))];
   if (!item && coll === 'secrets') return [secretMatrix(null)];
   if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
   return itemCards(coll, n, item);
@@ -473,27 +473,31 @@ function radarOf(n, item) {
 
 // 關係圖：節點可拖曳（位置存在瀏覽器），點線開該關係，雙擊節點開角色
 const POS_KEY = 'cast.relgraph.pos';
-const relPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
-function relGraph(selId) {
-  const W = 480, H = 600, NR = 22;
-  const chars = S.doc.chars;
+const globalRelPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
+// opt：只畫部分角色 / 關係（focus 圖），位置另給且不存
+let graphSeq = 0;
+function relGraph(selId, opt = {}) {
+  const { W = 480, H = 480, chars = S.doc.chars, rels = S.doc.rels, pos: relPos = globalRelPos, persist = true, labelLen = 14, full = false,
+    title = '人物關係圖', hint = '拖曳角色調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡 · 滑過角色只顯示他的關係' } = opt;
+  const NR = 22, mk = `arrow${++graphSeq}`;
   chars.forEach((c, i) => {
     if (relPos[c.id]) return;
     const a = -Math.PI / 2 + i * 2 * Math.PI / chars.length;
-    relPos[c.id] = { x: W / 2 + 190 * Math.cos(a), y: H / 2 + 250 * Math.sin(a) };
+    relPos[c.id] = { x: W / 2 + (W / 2 - 50) * Math.cos(a), y: H / 2 + (H / 2 - 50) * Math.sin(a) };
   });
+  for (const p of Object.values(relPos)) { p.x = Math.max(NR, Math.min(W - NR, p.x)); p.y = Math.max(NR, Math.min(H - NR - 16, p.y)); }
   const sel = S.doc.rels.find(r => r.id === selId);
   let hover = null;
   const svgEl = s('svg', { class: 'relgraph', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '人物關係圖' });
-  const defs = s('defs', {}, s('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10 + NR * 10 / 8, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z' })));
+  const defs = s('defs', {}, s('marker', { id: mk, viewBox: '0 0 10 10', refX: 10 + NR * 10 / 8, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' }, s('path', { d: 'M0,0 L10,5 L0,10 z' })));
   const edges = s('g'), nodes = s('g');
   svgEl.append(defs, edges, nodes);
 
   const draw = () => {
     // 同一對角色有多條關係時彎開
     const pairs = new Map();
-    for (const r of S.doc.rels) { const k = [r.from, r.to].sort().join('\0'); pairs.set(k, [...(pairs.get(k) ?? []), r]); }
-    edges.replaceChildren(...S.doc.rels.map(r => {
+    for (const r of rels) { const k = [r.from, r.to].sort().join('\0'); pairs.set(k, [...(pairs.get(k) ?? []), r]); }
+    edges.replaceChildren(...rels.map(r => {
       const A = relPos[r.from], B = relPos[r.to];
       if (!A || !B) return null;
       const group = pairs.get([r.from, r.to].sort().join('\0'));
@@ -502,12 +506,15 @@ function relGraph(selId) {
       const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
       const cx = (A.x + B.x) / 2 - dy / len * off, cy = (A.y + B.y) / 2 + dx / len * off;
       const d = r.from === r.to ? `M${A.x},${A.y - NR} c60,-70 -60,-70 0,0` : `M${A.x},${A.y} Q${cx},${cy} ${B.x},${B.y}`;
-      const label = (r.text || '').slice(0, 14) + ((r.text || '').length > 14 ? '…' : '');
+      const cut = x => (x || '').slice(0, labelLen) + ((x || '').length > labelLen ? '…' : '');
+      const label = cut(r.text), backLabel = full && r.dir === 'two' && r.back ? `← ${cut(r.back)}` : '';
+      const mx = (A.x + 2 * cx + B.x) / 4, my = (A.y + 2 * cy + B.y) / 4;
       const dim = hover && r.from !== hover && r.to !== hover;
       return s('g', { class: `e ${r.id === selId ? 'sel' : ''} ${dim ? 'dim' : ''}`, onclick: () => nav('rels', r.id) },
         s('path', { class: 'hit', d }),
-        s('path', { class: 'edge', d, 'marker-end': 'url(#arrow)', 'marker-start': r.dir === 'two' ? 'url(#arrow)' : null }),
-        label ? s('text', { class: 'elab', x: (A.x + 2 * cx + B.x) / 4, y: (A.y + 2 * cy + B.y) / 4, 'text-anchor': 'middle' }, label) : null,
+        s('path', { class: 'edge', d, 'marker-end': `url(#${mk})`, 'marker-start': r.dir === 'two' ? `url(#${mk})` : null }),
+        label ? s('text', { class: 'elab', x: mx, y: backLabel ? my - 8 : my, 'text-anchor': 'middle' }, label) : null,
+        backLabel ? s('text', { class: 'elab', x: mx, y: my + 16, 'text-anchor': 'middle' }, backLabel) : null,
         s('title', {}, `${titleOf('rels', r)}\n${r.text || '（未填）'}${r.dir === 'two' && r.back ? `\n← ${r.back}` : ''}`));
     }));
   };
@@ -531,7 +538,7 @@ function relGraph(selId) {
   };
   const up = () => {
     removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-    drag = null; localStorage.setItem(POS_KEY, JSON.stringify(relPos));
+    drag = null; if (persist) localStorage.setItem(POS_KEY, JSON.stringify(relPos));
   };
   svgEl.addEventListener('pointerdown', e => {
     const g = e.target.closest('g.n'); if (!g || e.button !== 0) return;
@@ -542,8 +549,19 @@ function relGraph(selId) {
   });
 
   draw();
-  return h('section', { class: 'card' }, h('h3', {}, '人物關係圖'),
-    h('p', { class: 'hint body-s muted' }, '拖曳角色調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡 · 滑過角色只顯示他的關係'), svgEl);
+  return h('section', { class: 'card' }, h('h3', {}, title), h('p', { class: 'hint body-s muted' }, hint), svgEl);
+}
+// 右下：只留選中關係的兩個角色與他們之間的所有關係
+function relFocus(selId) {
+  const sel = S.doc.rels.find(r => r.id === selId);
+  if (!sel) return h('section', { class: 'card' }, h('h3', {}, '目標人物'), h('p', { class: 'body-s muted' }, '選一條關係，這裡只顯示那兩個角色之間的關係'));
+  const ids = [...new Set([sel.from, sel.to])];
+  const W = 480, H = 220;
+  const pos = ids.length === 1 ? { [ids[0]]: { x: W / 2, y: H / 2 + 20 } } : { [sel.from]: { x: 70, y: H / 2 - 8 }, [sel.to]: { x: W - 70, y: H / 2 - 8 } };
+  return relGraph(selId, { W, H, pos, persist: false, full: true, labelLen: 22,
+    chars: ids.map(id => S.doc.chars.find(c => c.id === id)).filter(Boolean),
+    rels: S.doc.rels.filter(r => ids.includes(r.from) && ids.includes(r.to)),
+    title: `目標人物：${charName(sel.from)} ${sel.dir === 'two' ? '⇄' : '→'} ${charName(sel.to)}`, hint: '只顯示這兩人之間的關係' });
 }
 
 // 秘密 × 角色 的 0/1 矩陣：格子 = 該角色 knows 是否包含該秘密
@@ -556,7 +574,8 @@ function secretMatrix(selId) {
   };
   return h('section', { class: 'card' }, h('h3', {}, '誰知道哪些秘密'),
     h('p', { class: 'hint body-s muted' }, '勾選 = 該角色知道此秘密（寫入角色的 knows）'),
-    secrets.length ? h('div', { class: 'matrix-wrap' }, h('table', { class: 'matrix' },
+    secrets.length ? h('div', { class: 'matrix-wrap' }, h('table', { class: 'matrix', style: `width:${240 + chars.length * 72}px` },
+      h('colgroup', {}, h('col', { style: 'width:240px' }), chars.map(() => h('col', { style: 'width:72px' }))),
       h('thead', {}, h('tr', {}, h('th', {}), chars.map(c => h('th', { title: `${c.name}（${c.id}）` }, c.name)))),
       h('tbody', {}, secrets.map(x => h('tr', { class: x.id === selId ? 'sel' : '' },
         h('th', { class: 'rh st', title: x.text, onclick: () => nav('secrets', x.id) }, titleOf('secrets', x)),

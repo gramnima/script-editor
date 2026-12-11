@@ -178,7 +178,7 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 @media (max-width: 1100px) { .grid.radar-grid { grid-template-columns: 1fr; } .radar-grid > .radar { grid-column: 1; grid-row: auto; max-width: 320px; } }
 
 /* 關係圖 */
-.relgraph { width: 100%; height: auto; max-height: calc(100vh - 220px); aspect-ratio: 480 / 600; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
+.relgraph { width: 100%; height: auto; max-height: 42vh; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
 .relgraph .edge { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 2; cursor: pointer; }
 .relgraph .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
 .relgraph g.e:hover .edge { stroke: var(--md-sys-color-on-surface); }
@@ -194,12 +194,12 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 
 /* 秘密矩陣 */
 .matrix-wrap { overflow-x: auto; }
-table.matrix { border-collapse: collapse; font: 400 14px/20px var(--font); }
+table.matrix { table-layout: fixed; border-collapse: collapse; font: 400 14px/20px var(--font); }
 .matrix th, .matrix td { padding: 0; border: 1px solid var(--md-sys-color-outline-variant); text-align: center; }
-.matrix thead th { padding: 8px 6px; font: 500 12px/16px var(--font); color: var(--md-sys-color-on-surface-variant); min-width: 48px; }
-.matrix th.rh { text-align: left; padding: 8px 12px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; cursor: pointer; }
+.matrix thead th { padding: 8px 6px; font: 500 12px/16px var(--font); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.matrix th.rh { text-align: left; padding: 8px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; cursor: pointer; }
 .matrix tr.sel th.rh { color: var(--md-sys-color-primary); }
-.matrix td button { width: 48px; height: 40px; border: 0; background: none; color: var(--md-sys-color-outline); font: 500 14px var(--mono); }
+.matrix td button { width: 100%; height: 40px; border: 0; background: none; color: var(--md-sys-color-outline); font: 500 14px var(--mono); }
 .matrix td button { display: inline-grid; place-items: center; }
 .matrix td button[aria-checked="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 
@@ -225,6 +225,7 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 /* 關係頁：表單左、關係圖固定在右 */
 .split { display: grid; grid-template-columns: minmax(0, 720px) minmax(320px, 440px); gap: 24px; align-items: start; }
 .split-side { position: sticky; top: 0; }
+.split-side { display: flex; flex-direction: column; gap: 16px; }
 .split-side > .card { margin: 0; }
 @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .split-side { position: static; } }
 
