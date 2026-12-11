@@ -5,6 +5,27 @@
   const KEY = 'trpg-script-editor:project';
   const UI_KEY = 'trpg-script-editor:ui';
   const THEME_KEY = 'trpg-script-editor:theme';
+  const SEED_KEY = 'trpg-script-editor:seed';
+  const DEFAULT_SEED = '#a0612a';
+  const SEED_PRESETS = [['琥珀', '#a0612a'], ['深紅', '#9c3b3b'], ['玫瑰', '#a8436f'], ['紫羅蘭', '#6b4fa0'], ['靛藍', '#3d5a9e'],
+    ['海藍', '#1f7a8c'], ['森綠', '#3f7d4a'], ['橄欖', '#6f7a2e'], ['石墨', '#6b6b6b']];
+
+  /* ================= 外觀 ================= */
+  const isDark = () => document.documentElement.dataset.theme !== 'light';
+  function setTheme(mode) {
+    document.documentElement.dataset.theme = mode;
+    localStorage.setItem(THEME_KEY, mode);
+    drawThemeBtn();
+  }
+  function drawThemeBtn() {
+    const b = $('#btn-theme');
+    if (b) { b.textContent = isDark() ? '☀️' : '🌙'; b.title = isDark() ? '切換為淺色模式' : '切換為深色模式'; }
+  }
+  const currentSeed = () => localStorage.getItem(SEED_KEY) || DEFAULT_SEED;
+  function setSeed(hex) {
+    if (!window.applySeed(hex)) return;
+    if (hex.toLowerCase() === DEFAULT_SEED) localStorage.removeItem(SEED_KEY); else localStorage.setItem(SEED_KEY, hex);
+  }
 
   /* ================= 狀態 ================= */
   const S = {
@@ -16,6 +37,8 @@
     collapsed: {},
     handoutPc: null,
     graphViewer: 'gm',
+    edTab: {},          // 每種類型上次停留的實體分頁
+    pvTab: 'preview',   // 脈絡窗格分頁：preview | links
   };
   let idx = null;
   const undoStack = [];
@@ -72,8 +95,8 @@
   }
 
   function persistUi() {
-    const { sel, tab, viewer, collapsed, handoutPc, graphViewer } = S;
-    localStorage.setItem(UI_KEY, JSON.stringify({ sel, tab, viewer, collapsed, handoutPc, graphViewer }));
+    const { sel, tab, viewer, collapsed, handoutPc, graphViewer, edTab, pvTab } = S;
+    localStorage.setItem(UI_KEY, JSON.stringify({ sel, tab, viewer, collapsed, handoutPc, graphViewer, edTab, pvTab }));
   }
 
   let saveTimer = null;
@@ -235,9 +258,9 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       box.append(el('p', {}, '選擇類型：'));
       const grid = el('div', { class: 'type-grid' });
       for (const t of C.TYPE_ORDER) {
-        grid.append(el('button', { onclick: () => { close(); create(t, name); } }, C.TYPES[t].icon + ' ' + C.TYPES[t].label));
+        grid.append(el('button', { class: 'tonal', onclick: () => { close(); create(t, name); } }, C.TYPES[t].icon + ' ' + C.TYPES[t].label));
       }
-      box.append(grid);
+      box.append(grid, el('div', { class: 'modal-actions' }, el('button', { class: 'text', onclick: close }, '取消')));
     });
   }
 
@@ -274,7 +297,6 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
   function renderAll() {
     $('#proj-title').textContent = P().meta.title;
     document.title = P().meta.title + ' — TRPG 劇本編輯器';
-    renderNewButtons();
     setTab(S.tab);
     updateBadge();
   }
@@ -288,12 +310,26 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
   }
 
   /* ================= 側邊欄 ================= */
-  function renderNewButtons() {
-    const box = $('#new-buttons');
-    box.innerHTML = '';
-    for (const t of C.TYPE_ORDER) {
-      box.append(el('button', { title: '新增' + C.TYPES[t].label, onclick: () => create(t) }, C.TYPES[t].icon));
-    }
+  /** MD3 選單：在 anchor 下方列出所有類型，選一個就建立 */
+  function typeMenu(anchor, onPick) {
+    closeMenu();
+    const r = anchor.getBoundingClientRect();
+    const menu = el('div', { class: 'menu', role: 'menu', style: `left:${r.left}px;top:${r.bottom + 4}px;min-width:${r.width}px` },
+      C.TYPE_ORDER.map((t) => el('button', { class: 'menu-it', role: 'menuitem', onclick: () => { closeMenu(); onPick(t); } },
+        el('span', { class: 'mi-ic' }, C.TYPES[t].icon), C.TYPES[t].label)));
+    document.body.append(menu);
+    const first = menu.querySelector('button'); if (first) first.focus();
+    setTimeout(() => document.addEventListener('pointerdown', closeMenu._outside = (ev) => { if (!menu.contains(ev.target)) closeMenu(); }));
+    menu.addEventListener('keydown', (ev) => {
+      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+      if (ev.key === 'Escape') { closeMenu(); anchor.focus(); }
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+  }
+  function closeMenu() {
+    $$('.menu').forEach((m) => m.remove());
+    if (closeMenu._outside) { document.removeEventListener('pointerdown', closeMenu._outside); closeMenu._outside = null; }
   }
 
   function matches(e, q) {
@@ -321,9 +357,10 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       if (q && !items.length) continue;
       const collapsed = !q && S.collapsed[t];
       const head = el('div', { class: 'grp-h', onclick: () => { S.collapsed[t] = !S.collapsed[t]; persistUi(); renderSidebar(); } },
-        el('span', {}, (collapsed ? '▸ ' : '▾ ') + C.TYPES[t].icon + ' ' + C.TYPES[t].plural),
-        el('span', { class: 'muted' }, String(items.length)),
-        el('button', { class: 'mini', title: '新增', onclick: (ev) => { ev.stopPropagation(); create(t); } }, '＋'));
+        el('span', { class: 'chev' }, collapsed ? '▸' : '▾'),
+        el('span', { class: 'gt' }, C.TYPES[t].icon + ' ' + C.TYPES[t].plural),
+        el('span', { class: 'cnt' }, String(items.length)),
+        el('button', { class: 'mini', title: '新增' + C.TYPES[t].label, onclick: (ev) => { ev.stopPropagation(); create(t); } }, '＋'));
       list.append(head);
       if (collapsed) continue;
       for (const e of items) {
@@ -381,20 +418,37 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
 
   function touch(e) { e.updatedAt = new Date().toISOString(); }
 
+  /** 實體頁的分頁：內容、欄位與關係、類型專屬 */
+  function specialTab(e) {
+    if (e.type === 'table') return '🎲 隨機表';
+    if (e.type === 'map') return '🗺 地圖';
+    if (e.type === 'character' && e.role === 'pc') return '📚 已知情報';
+    return null;
+  }
+
+  /** Notion 式屬性列：左標籤、右值 */
+  function prop(icon, label, control, hint) {
+    return el('div', { class: 'prop' },
+      el('div', { class: 'prop-k' }, el('span', { class: 'prop-ic' }, icon), label),
+      el('div', { class: 'prop-v' }, control, hint ? el('div', { class: 'hint' }, hint) : null));
+  }
+
   function renderEditor() {
     const box = $('#editor');
     if (!box) return;
     box.innerHTML = '';
     const e = cur();
+    const page = el('div', { class: 'page' });
+    box.append(page);
     if (!e) {
-      box.append(el('div', { class: 'empty' },
+      page.append(el('div', { class: 'empty' },
         el('h2', {}, '開始建立你的劇本'),
-        el('p', {}, '從左側選擇或新增一個實體。用 [[名稱]] 互相連結，所有資訊都會自動同步。'),
-        el('div', { class: 'type-grid' }, C.TYPE_ORDER.map((t) => el('button', { onclick: () => create(t) }, C.TYPES[t].icon + ' 新增' + C.TYPES[t].label)))));
+        el('p', { class: 'muted' }, '從左側選擇或新增一個實體。用 [[名稱]] 互相連結，所有資訊都會自動同步。'),
+        el('div', { class: 'type-grid' }, C.TYPE_ORDER.map((t) => el('button', { class: 'tonal', onclick: () => create(t) }, C.TYPES[t].icon + ' 新增' + C.TYPES[t].label)))));
       return;
     }
 
-    // 標題列
+    // 1. 動作列：類型（左）｜複製、刪除（右）
     const typeSel = el('select', {
       class: 'type-sel', title: '類型', onchange: () => {
         const old = e.type;
@@ -408,8 +462,12 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     });
     for (const t of C.TYPE_ORDER) typeSel.append(el('option', { value: t }, C.TYPES[t].icon + ' ' + C.TYPES[t].label));
     typeSel.value = e.type;
+    page.append(el('div', { class: 'ed-actions' }, typeSel, el('span', { class: 'push' }),
+      el('button', { class: 'text', title: '複製這個實體', onclick: () => duplicate(e) }, '⧉ 複製'),
+      el('button', { class: 'text danger', title: '刪除這個實體（可復原）', onclick: () => remove(e) }, '🗑️ 刪除')));
 
-    const nameIn = el('input', { id: 'ed-name', class: 'name-in', value: e.name, placeholder: '名稱' });
+    // 2. 標題
+    const nameIn = el('input', { id: 'ed-name', class: 'name-in', value: e.name, placeholder: '名稱', 'aria-label': '名稱' });
     nameIn.addEventListener('change', () => {
       const nv = nameIn.value.trim();
       if (!nv) { nameIn.value = e.name; return; }
@@ -423,20 +481,26 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     });
     nameIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') nameIn.blur(); });
 
-    box.append(el('div', { class: 'ed-head' }, typeSel, nameIn,
-      el('button', { title: '複製', onclick: () => duplicate(e) }, '⧉'),
-      el('button', { class: 'danger', title: '刪除', onclick: () => remove(e) }, '🗑')));
+    // 3. 摘要（副標題）
+    const sumIn = el('textarea', { class: 'sum-in', rows: 1, placeholder: '一句話摘要（可用 [[連結]]）', 'aria-label': '摘要' });
+    sumIn.value = e.summary || '';
+    sumIn.addEventListener('input', () => { e.summary = sumIn.value; touch(e); changed({ sidebar: false }); autoGrow(sumIn); });
+    attachAutocomplete(sumIn);
+    setTimeout(() => autoGrow(sumIn));
+    page.append(nameIn, sumIn);
 
-    // 基本
+    // 4. 屬性列
     const csv = (arr) => (arr || []).join(', ');
     const parseCsv = (s) => s.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
-    const aliasIn = el('input', { value: csv(e.aliases), placeholder: '以逗號分隔' });
+    const aliasIn = el('input', { value: csv(e.aliases), placeholder: '以逗號分隔，也可用來連結' });
     aliasIn.addEventListener('change', () => { e.aliases = parseCsv(aliasIn.value); touch(e); changed(); renderPreview(); });
     const tagIn = el('input', { value: csv(e.tags), placeholder: '以逗號分隔' });
     tagIn.addEventListener('change', () => { e.tags = parseCsv(tagIn.value); touch(e); changed(); });
-    const row1 = el('div', { class: 'row' }, field('別名（也可用來連結）', aliasIn), field('標籤', tagIn));
-    box.append(row1);
-
+    const props = el('div', { class: 'props' },
+      prop('👁', '可見性', visEditor(e.visibility, () => { touch(e); changed(); }),
+        e.type === 'character' && e.role === 'pc' ? '角色本人永遠看得到自己的角色卡；這裡設定其他 PC 能否看到。' : null),
+      prop('🏷', '別名', aliasIn),
+      prop('#', '標籤', tagIn));
     if (e.type === 'character') {
       const roleSel = el('select', {
         onchange: () => {
@@ -448,63 +512,57 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       roleSel.value = e.role || 'npc';
       const playerIn = el('input', { value: e.player || '', placeholder: '玩家名稱', disabled: e.role !== 'pc' });
       playerIn.addEventListener('input', () => { e.player = playerIn.value; touch(e); changed({ sidebar: false }); });
-      box.append(el('div', { class: 'row' }, field('身分', roleSel), field('玩家', playerIn)));
+      props.append(prop('🎭', '身分', roleSel), prop('🎮', '玩家', playerIn));
     }
+    page.append(props);
 
-    box.append(field('可見性：誰的劇本會包含這個' + C.TYPES[e.type].label,
-      visEditor(e.visibility, () => { touch(e); changed(); }),
-      e.type === 'character' && e.role === 'pc' ? '角色本人永遠看得到自己的角色卡；這裡設定的是其他 PC 能否看到。' : null));
+    // 5. 分頁
+    const special = specialTab(e);
+    let tab = S.edTab[e.type] || 'content';
+    if (tab === 'special' && !special) tab = 'content';
+    const linkCount = (e.fields || []).length + (e.relations || []).length;
+    const tabs = [['content', '📝 內容'], ['links', '🔗 欄位與關係' + (linkCount ? ` (${linkCount})` : '')]];
+    if (special) tabs.push(['special', special]);
+    page.append(el('div', { class: 'sec-tabs', role: 'tablist' }, tabs.map(([k, label]) =>
+      el('button', { role: 'tab', 'aria-selected': String(k === tab), class: k === tab ? 'active' : '', onclick: () => { S.edTab[e.type] = k; persistUi(); renderEditor(); } }, label))));
+    const panel = el('div', { class: 'tab-panel', role: 'tabpanel' });
+    page.append(panel);
 
-    const sumIn = el('textarea', { rows: 2, placeholder: '一句話摘要（可用 [[連結]]）' });
-    sumIn.value = e.summary || '';
-    sumIn.addEventListener('input', () => { e.summary = sumIn.value; touch(e); changed({ sidebar: false }); });
-    attachAutocomplete(sumIn);
-    box.append(field('摘要', sumIn));
-
-    // 內文
-    const bodyIn = el('textarea', { class: 'body-in', rows: 16, placeholder: '內文（Markdown）。輸入 [[ 會跳出連結選單。' });
-    bodyIn.value = e.body || '';
-    bodyIn.addEventListener('input', () => { e.body = bodyIn.value; touch(e); changed({ sidebar: false }); });
-    attachAutocomplete(bodyIn);
-    bodyIn.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Tab' && !$('#ac').classList.contains('show')) {
-        ev.preventDefault();
-        insertAt(bodyIn, '  ', '');
-      }
-    });
-    const tb = el('div', { class: 'toolbar' },
-      tbBtn('B', '粗體', () => wrapSel(bodyIn, '**', '**')),
-      tbBtn('H', '標題', () => linePrefix(bodyIn, '# ')),
-      tbBtn('•', '清單', () => linePrefix(bodyIn, '- ')),
-      tbBtn('[[ ]]', '連結', () => { wrapSel(bodyIn, '[[', ']]'); showAc(bodyIn); }),
-      el('span', { class: 'sep' }),
-      tbBtn('🎲 GM', '插入 GM 限定區塊', () => blockInsert(bodyIn, ':::gm')),
-      tbBtn('🔒 限定…', '插入只有特定角色看得到的區塊', () => pickPcs('只有這些角色看得到', (names) => blockInsert(bodyIn, ':::only ' + names))),
-      tbBtn('🚫 除了…', '插入除了特定角色外都看得到的區塊', () => pickPcs('除了這些角色以外都看得到', (names) => blockInsert(bodyIn, ':::not ' + names))),
-      tbBtn('📢 公開', '插入公開區塊', () => blockInsert(bodyIn, ':::public')),
-      el('span', { class: 'sep' }),
-      tbBtn('{1d6}', '插入骰子', () => insertAt(bodyIn, '{1d6}', '')),
-    );
-    box.append(el('div', { class: 'fld' }, el('label', {}, '內文'), tb, bodyIn));
-
-    // 欄位
-    box.append(renderFields(e));
-    // 關係
-    box.append(renderRelations(e));
-    // 隨機表
-    if (e.type === 'table') box.append(renderTableRows(e));
-    // 地圖
-    if (e.type === 'map') {
+    if (tab === 'content') {
+      const bodyIn = el('textarea', { class: 'body-in', rows: 20, placeholder: '內文（Markdown）。輸入 [[ 會跳出連結選單。', 'aria-label': '內文' });
+      bodyIn.value = e.body || '';
+      bodyIn.addEventListener('input', () => { e.body = bodyIn.value; touch(e); changed({ sidebar: false }); });
+      attachAutocomplete(bodyIn);
+      bodyIn.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Tab' && !$('#ac').classList.contains('show')) { ev.preventDefault(); insertAt(bodyIn, '  ', ''); }
+      });
+      panel.append(el('div', { class: 'toolbar' },
+        tbBtn('B', '粗體', () => wrapSel(bodyIn, '**', '**')),
+        tbBtn('H', '標題', () => linePrefix(bodyIn, '# ')),
+        tbBtn('•', '清單', () => linePrefix(bodyIn, '- ')),
+        tbBtn('[[ ]]', '連結', () => { wrapSel(bodyIn, '[[', ']]'); showAc(bodyIn); }),
+        el('span', { class: 'sep' }),
+        tbBtn('🎲 GM', '插入 GM 限定區塊', () => blockInsert(bodyIn, ':::gm')),
+        tbBtn('🔒 限定…', '插入只有特定角色看得到的區塊', () => pickPcs('只有這些角色看得到', (names) => blockInsert(bodyIn, ':::only ' + names))),
+        tbBtn('🚫 除了…', '插入除了特定角色外都看得到的區塊', () => pickPcs('除了這些角色以外都看得到', (names) => blockInsert(bodyIn, ':::not ' + names))),
+        tbBtn('📢 公開', '插入公開區塊', () => blockInsert(bodyIn, ':::public')),
+        el('span', { class: 'sep' }),
+        tbBtn('{1d6}', '插入骰子', () => insertAt(bodyIn, '{1d6}', ''))), bodyIn);
+    } else if (tab === 'links') {
+      panel.append(renderFields(e), renderRelations(e));
+    } else if (e.type === 'table') {
+      panel.append(renderTableRows(e));
+    } else if (e.type === 'map') {
       const modeSel = el('select', { onchange: () => { e.mode = modeSel.value; touch(e); changed({ sidebar: false }); renderEditor(); } },
         el('option', { value: 'grid' }, '▦ 格子地圖'), el('option', { value: 'flow' }, '🔀 節點圖（房間與通道）'));
       modeSel.value = e.mode || 'grid';
-      box.append(field('地圖模式（兩種資料都會保留）', modeSel));
-      box.append(e.mode === 'flow' ? renderFlowEditor(e) : renderMapEditor(e));
+      panel.append(field('地圖模式（兩種資料都會保留）', modeSel), e.mode === 'flow' ? renderFlowEditor(e) : renderMapEditor(e));
+    } else {
+      panel.append(renderKnowledge(e));
     }
-    // PC 的已知情報
-    if (e.type === 'character' && e.role === 'pc') box.append(renderKnowledge(e));
 
-    box.append(el('div', { class: 'muted small' }, '最後更新：' + new Date(e.updatedAt).toLocaleString()));
+    // 6. 頁尾
+    page.append(el('div', { class: 'ed-foot' }, '最後更新：' + new Date(e.updatedAt).toLocaleString()));
   }
 
   function tbBtn(label, title, fn) {
@@ -659,7 +717,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
             el('div', { html: C.renderInline(r.text, { link: linker }) }),
             el('div', { class: 'muted small' }, r.steps.map((s) => `${s.table}：${s.roll}/${s.total}`).join(' → '))));
         } }, '🎲 擲一次'),
-        el('button', { onclick: () => { out.innerHTML = ''; } }, '清除')),
+        el('button', { class: 'text', onclick: () => { out.innerHTML = ''; } }, '清除')),
       out);
     return wrap;
   }
@@ -694,7 +752,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     drawTools();
     wrap.append(el('div', { class: 'map-bar' }, tools, el('span', { class: 'sep' }),
       el('span', { class: 'muted small' }, '寬'), wIn, el('span', { class: 'muted small' }, '高'), hIn,
-      el('button', { class: 'mini danger', onclick: () => { if (confirm('清空所有地形？（標記保留）')) { e.grid.cells = '.'.repeat(e.grid.w * e.grid.h); save(); renderEditor(); } } }, '清空地形')));
+      el('button', { class: 'text danger push', onclick: () => { if (confirm('清空所有地形？（標記保留）')) { e.grid.cells = '.'.repeat(e.grid.w * e.grid.h); save(); renderEditor(); } } }, '清空地形')));
 
     // 畫布
     const canvas = el('div', { class: 'map-canvas' });
@@ -1010,14 +1068,14 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       modal('建立「' + name + '」', (box, close) => {
         box.append(el('p', {}, '連結已插入。要現在建立這個實體嗎？'));
         const grid = el('div', { class: 'type-grid' });
-        for (const t of C.TYPE_ORDER) grid.append(el('button', { onclick: () => {
+        for (const t of C.TYPE_ORDER) grid.append(el('button', { class: 'tonal', onclick: () => {
           close();
           P().entities.push(C.newEntity(t, name));
           changed({ immediate: true });
           select(keepSel);
           toast(`已建立 ${C.TYPES[t].label}「${name}」`);
         } }, C.TYPES[t].icon + ' ' + C.TYPES[t].label));
-        box.append(grid, el('div', { class: 'modal-actions' }, el('button', { onclick: close }, '稍後再說')));
+        box.append(grid, el('div', { class: 'modal-actions' }, el('button', { class: 'text', onclick: close }, '稍後再說')));
       });
     }
   }
@@ -1053,12 +1111,15 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
 
   function renderPreview() {
     if (S.tab !== 'edit') return;
+    $$('#pv-tabs button').forEach((b) => { const on = b.dataset.pv === S.pvTab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+    $('#pv-preview').hidden = S.pvTab !== 'preview';
+    $('#pv-links').hidden = S.pvTab !== 'links';
     S.viewer = renderViewerSelect($('#viewer'), S.viewer);
     const body = $('#preview-body');
     const meta = $('#preview-meta');
     const e = cur();
     meta.innerHTML = '';
-    if (!e) { body.innerHTML = ''; return; }
+    if (!e) { body.innerHTML = ''; $('#pv-badge').textContent = ''; return; }
     const v = S.viewer;
     if (!C.entityVisible(e, v) && !C.partialText(e, v, idx)) {
       body.innerHTML = `<div class="hidden-note">🙈 <b>${esc(idx.byId.get(v).name)}</b> 看不到「${esc(e.name)}」。<br><span class="muted">可在可見性中加入此角色，或在內文用 <code>:::only [[${esc(idx.byId.get(v).name)}]]</code> 區塊單獨透露部分內容。</span></div>`;
@@ -1094,6 +1155,9 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     }) : el('span', { class: 'muted' }, '無')));
     // 此實體的問題
     const issues = C.check(P()).filter((i) => i.id === e.id && i.level !== 'info');
+    const pvb = $('#pv-badge');
+    pvb.textContent = issues.length || '';
+    pvb.className = 'badge' + (issues.some((i) => i.level === 'error') ? ' err' : issues.length ? ' warn' : '');
     if (issues.length) meta.append(el('h4', {}, '⚠ 問題'), el('ul', { class: 'issues' }, issues.map((i) => el('li', { class: i.level }, i.msg))));
   }
 
@@ -1359,12 +1423,33 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
       el('p', { class: 'muted small' }, '資料自動存在瀏覽器（localStorage）。換電腦或分享給共同作者時請用匯出 / 匯入 JSON；JSON 也很適合放進 git 做版本控制。'),
       el('div', { class: 'row-btns' },
         el('button', { class: 'primary', onclick: exportJson }, '⬇ 匯出 JSON'),
-        el('button', { onclick: () => $('#import-file').click() }, '⬆ 匯入 JSON'),
-        el('button', { onclick: exportGmBook }, '⬇ 匯出 GM 完整手冊（HTML）'),
-        el('button', { onclick: () => { if (confirm('建立新的空白劇本？目前的劇本請先匯出備份。')) setProject(C.newProject(), '已建立新劇本（可按復原返回）'); } }, '＋ 新劇本'),
-        el('button', { onclick: () => { if (confirm('載入範例劇本「沉沒之塔」？目前的劇本會被取代（可按復原返回）。')) setProject(window.Sample.build(C), '已載入範例'); } }, '📘 載入範例')),
+        el('button', { class: 'tonal', onclick: () => $('#import-file').click() }, '⬆ 匯入 JSON'),
+        el('button', { onclick: exportGmBook }, '⬇ 匯出 GM 完整手冊（HTML）')),
+      el('p', { class: 'muted small' }, '以下會取代目前的劇本（可按復原返回）：'),
+      el('div', { class: 'row-btns' },
+        el('button', { class: 'text', onclick: () => { if (confirm('建立新的空白劇本？目前的劇本請先匯出備份。')) setProject(C.newProject(), '已建立新劇本（可按復原返回）'); } }, '＋ 新劇本'),
+        el('button', { class: 'text', onclick: () => { if (confirm('載入範例劇本「沉沒之塔」？目前的劇本會被取代（可按復原返回）。')) setProject(window.Sample.build(C), '已載入範例'); } }, '📘 載入範例')),
+      renderAppearance(),
       el('h3', {}, '語法速查'),
       el('div', { class: 'doc cheat', html: C.renderMarkdown(CHEAT, { link: (n, d) => `<a class="wl">${esc(d)}</a>` }) }));
+  }
+
+  function renderAppearance() {
+    const wrap = el('div', { class: 'appearance' }, el('h3', {}, '外觀'));
+    const seg = el('div', { class: 'segmented', role: 'group' },
+      ['dark', 'light'].map((m) => el('button', { class: (isDark() ? 'dark' : 'light') === m ? 'active' : '', onclick: () => { setTheme(m); renderProject(); } },
+        m === 'dark' ? '🌙 深色' : '☀️ 淺色')));
+    const seed = currentSeed();
+    const picker = el('input', { type: 'color', value: seed, title: '自訂種子色' });
+    picker.addEventListener('input', () => setSeed(picker.value));
+    picker.addEventListener('change', () => renderProject());
+    const sw = el('div', { class: 'swatches' }, SEED_PRESETS.map(([name, hex]) =>
+      el('button', { class: 'swatch' + (hex === seed.toLowerCase() ? ' on' : ''), title: name, 'aria-label': name, style: `--sw:${hex}`, onclick: () => { setSeed(hex); renderProject(); } })),
+      el('label', { class: 'swatch custom', title: '自訂顏色' }, picker));
+    wrap.append(field('模式', seg),
+      field('主題色', sw, '選一個顏色，整個介面的配色（按鈕、背景層次、外框、捲軸）會依 Material Design 3 自動推導。可見性與實體類型的語意色不受影響。'),
+      el('button', { class: 'text', disabled: seed.toLowerCase() === DEFAULT_SEED, onclick: () => { setSeed(DEFAULT_SEED); renderProject(); } }, '恢復預設配色'));
+    return wrap;
   }
 
   const CHEAT = [
@@ -1405,20 +1490,12 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
   function bind() {
     $$('#tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
     $('#btn-undo').addEventListener('click', undo);
-    const themeBtn = $('#btn-theme');
-    const drawTheme = () => {
-      const dark = document.documentElement.dataset.theme !== 'light';
-      themeBtn.textContent = dark ? '☀️ 淺色' : '🌙 深色';
-    };
-    themeBtn.addEventListener('click', () => {
-      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-      document.documentElement.dataset.theme = next;
-      localStorage.setItem(THEME_KEY, next);
-      drawTheme();
-    });
-    drawTheme();
+    $('#btn-theme').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); if (S.tab === 'project') renderProject(); });
+    drawThemeBtn();
     $('#btn-export').addEventListener('click', exportJson);
     $('#btn-import').addEventListener('click', () => $('#import-file').click());
+    $('#btn-new').addEventListener('click', (ev) => typeMenu(ev.currentTarget, (t) => create(t)));
+    $$('#pv-tabs button').forEach((b) => b.addEventListener('click', () => { S.pvTab = b.dataset.pv; persistUi(); renderPreview(); }));
     $('#search').addEventListener('input', (ev) => { S.filter = ev.target.value; renderSidebar(); });
     $('#viewer').addEventListener('change', (ev) => { S.viewer = ev.target.value; persistUi(); renderPreview(); });
     $('#preview').addEventListener('click', onDocClick);
