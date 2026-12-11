@@ -401,6 +401,7 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
         e.type = typeSel.value;
         if (e.type === 'character' && !e.role) { e.role = 'npc'; e.player = ''; }
         if (e.type === 'table' && !e.rows) { e.rows = []; e.dice = ''; }
+        if (e.type === 'map' && !e.grid) { e.mode = 'grid'; e.grid = C.newGrid(16, 12); e.pins = []; e.nodes = []; e.edges = []; }
         if (old === 'character' && e.type !== 'character' && e.role === 'pc') e.role = 'npc';
         touch(e); changed(); renderEditor();
       },
@@ -492,6 +493,14 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     box.append(renderRelations(e));
     // 隨機表
     if (e.type === 'table') box.append(renderTableRows(e));
+    // 地圖
+    if (e.type === 'map') {
+      const modeSel = el('select', { onchange: () => { e.mode = modeSel.value; touch(e); changed({ sidebar: false }); renderEditor(); } },
+        el('option', { value: 'grid' }, '▦ 格子地圖'), el('option', { value: 'flow' }, '🔀 節點圖（房間與通道）'));
+      modeSel.value = e.mode || 'grid';
+      box.append(field('地圖模式（兩種資料都會保留）', modeSel));
+      box.append(e.mode === 'flow' ? renderFlowEditor(e) : renderMapEditor(e));
+    }
     // PC 的已知情報
     if (e.type === 'character' && e.role === 'pc') box.append(renderKnowledge(e));
 
@@ -652,6 +661,226 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
         } }, '🎲 擲一次'),
         el('button', { onclick: () => { out.innerHTML = ''; } }, '清除')),
       out);
+    return wrap;
+  }
+
+  /* ---------- 地圖編輯器 ---------- */
+  let mapTool = 'f';
+  function renderMapEditor(e) {
+    const wrap = el('div', { class: 'fld map-ed' }, el('label', {}, '🗺 地圖（拖曳刷地形；📍 點格子放標記，再點一次選取）'));
+    const save = (o) => { touch(e); changed(Object.assign({ sidebar: false }, o)); };
+
+    // 大小
+    const wIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.w, class: 'w', title: '寬' });
+    const hIn = el('input', { type: 'number', min: 1, max: C.MAP_MAX, value: e.grid.h, class: 'w', title: '高' });
+    const resize = () => {
+      const w = +wIn.value, h = +hIn.value;
+      const lost = (e.pins || []).filter((p) => p.x >= w || p.y >= h).length;
+      if (lost && !confirm(`縮小後會移除 ${lost} 個超出範圍的標記，確定？`)) { wIn.value = e.grid.w; hIn.value = e.grid.h; return; }
+      C.resizeGrid(e, w, h); save(); renderEditor();
+    };
+    wIn.addEventListener('change', resize); hIn.addEventListener('change', resize);
+
+    // 工具
+    const tools = el('div', { class: 'map-tools' });
+    const drawTools = () => {
+      tools.innerHTML = '';
+      for (const [ch, t] of Object.entries(C.TERRAIN)) {
+        tools.append(el('button', { class: 'mini' + (mapTool === ch ? ' active' : ''), title: t.label, onclick: () => { mapTool = ch; drawTools(); } },
+          el('span', { class: 'sw', style: `background:${t.color}` }), t.label));
+      }
+      tools.append(el('button', { class: 'mini' + (mapTool === 'pin' ? ' active' : ''), onclick: () => { mapTool = 'pin'; drawTools(); } }, '📍 標記'));
+    };
+    drawTools();
+    wrap.append(el('div', { class: 'map-bar' }, '寬', wIn, '高', hIn,
+      el('button', { class: 'mini danger', onclick: () => { if (confirm('清空所有地形？（標記保留）')) { e.grid.cells = '.'.repeat(e.grid.w * e.grid.h); save(); renderEditor(); } } }, '清空地形')), tools);
+
+    // 畫布
+    const canvas = el('div', { class: 'map-canvas' });
+    let selPin = -1;
+    const draw = () => { canvas.innerHTML = C.mapSvg(e, 'gm', idx, { cell: 24 }); const pe = canvas.querySelector(`[data-pin="${selPin}"] circle`); if (pe) pe.setAttribute('stroke', '#ffd54a'); };
+    const cellAt = (ev) => {
+      const r = canvas.querySelector('svg').getBoundingClientRect();
+      return [Math.floor((ev.clientX - r.left) / r.width * e.grid.w), Math.floor((ev.clientY - r.top) / r.height * e.grid.h)];
+    };
+    let painting = false, dirty = false;
+    canvas.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      const [x, y] = cellAt(ev);
+      if (mapTool === 'pin') {
+        let i = e.pins.findIndex((p) => p.x === x && p.y === y);
+        if (i < 0 && x >= 0 && y >= 0 && x < e.grid.w && y < e.grid.h) {
+          e.pins.push({ x, y, target: '', label: '', vis: { mode: 'inherit' } });
+          i = e.pins.length - 1; save();
+        }
+        selPin = i; drawPins(); draw();
+        const row = pinList.children[i]; if (row) { row.scrollIntoView({ block: 'nearest' }); const inp = row.querySelector('input.v'); if (inp) inp.focus(); }
+        return;
+      }
+      painting = true; canvas.setPointerCapture(ev.pointerId);
+      if (C.setCell(e, x, y, mapTool)) { dirty = true; draw(); }
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!painting) return;
+      const [x, y] = cellAt(ev);
+      if (C.setCell(e, x, y, mapTool)) { dirty = true; draw(); }
+    });
+    const stop = () => { if (painting && dirty) save(); painting = false; dirty = false; };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    wrap.append(canvas);
+
+    // 標記清單
+    const pinList = el('div', { class: 'rows' });
+    const drawPins = () => {
+      pinList.innerHTML = '';
+      e.pins.forEach((p, i) => {
+        p.vis = p.vis || { mode: 'inherit' };
+        const lab = el('input', { class: 'v', value: p.label || '', placeholder: '說明（可用 [[連結]]）' });
+        lab.addEventListener('input', () => { p.label = lab.value; save(); });
+        attachAutocomplete(lab);
+        pinList.append(el('div', { class: 'row-item' + (i === selPin ? ' sel' : ''), onfocusin: () => { if (selPin !== i) { selPin = i; draw(); } } },
+          el('span', { class: 'range' }, `${i + 1}. ${C.coordLabel(p.x, p.y)}`),
+          entityPicker(p.target, (v) => { p.target = v || null; save({ sidebar: true }); draw(); }, e.id), lab,
+          visEditor(p.vis, () => save(), { inherit: true, compact: true }),
+          moveBtns(e.pins, i, () => { selPin = -1; save(); renderEditor(); })));
+      });
+      if (!e.pins.length) pinList.append(el('div', { class: 'muted small' }, '尚無標記。選 📍 後點地圖上的格子。'));
+    };
+    drawPins(); draw();
+    wrap.append(el('label', {}, '標記（各自可設定可見性，玩家的劇本只會顯示他看得到的標記）'), pinList);
+    return wrap;
+  }
+
+  /* ---------- 節點圖編輯器（Vue Flow 風格） ---------- */
+  const flowView = {}; // 每張地圖的視窗 { x, y, k }，只存在記憶體
+  function renderFlowEditor(e) {
+    const wrap = el('div', { class: 'fld flow-ed' }, el('label', {}, '🔀 節點圖：雙擊空白處新增節點；拖曳節點移動；從右側橘色把手拉線到另一個節點建立通道；拖曳空白處平移、滾輪縮放；Delete 刪除選取'));
+    const save = (o) => { touch(e); changed(Object.assign({ sidebar: false }, o)); };
+    const view = flowView[e.id] || (flowView[e.id] = { x: -40, y: -40, k: 1 });
+    let sel = null, drag = null, pending = null, lastBg = null;
+
+    const canvas = el('div', { class: 'flow-canvas', tabindex: 0 });
+    const inspector = el('div', { class: 'flow-insp' });
+    const size = () => { const r = canvas.getBoundingClientRect(); return [r.width || 600, r.height || 420]; };
+    const vb = () => { const [w, h] = size(); return [view.x, view.y, w / view.k, h / view.k]; };
+    const world = (ev) => {
+      const r = canvas.getBoundingClientRect(), b = vb();
+      return [b[0] + (ev.clientX - r.left) / view.k, b[1] + (ev.clientY - r.top) / view.k];
+    };
+    const node = (id) => e.nodes.find((n) => n.id === id);
+    const draw = () => {
+      canvas.innerHTML = C.mapSvg(e, 'gm', idx, { viewBox: vb(), editor: true, sel, pending });
+      zoomLbl.textContent = Math.round(view.k * 100) + '%';
+    };
+
+    canvas.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      canvas.focus();
+      const [wx, wy] = world(ev);
+      const h = ev.target.closest('[data-handle]'), n = ev.target.closest('[data-node]'), g = ev.target.closest('[data-edge]');
+      if (h) drag = { kind: 'link', from: h.dataset.handle };
+      else if (n) { const nd = node(n.dataset.node); drag = { kind: 'node', n: nd, dx: wx - nd.x, dy: wy - nd.y, moved: false }; sel = nd.id; drawInsp(); }
+      else if (g) { sel = g.dataset.edge; drag = null; drawInsp(); }
+      else {
+        // 自行判斷雙擊：每次點擊都會重繪 SVG，瀏覽器原生 dblclick 因目標元素被替換而不會觸發
+        if (lastBg && ev.timeStamp - lastBg.t < 400 && Math.abs(ev.clientX - lastBg.x) < 6 && Math.abs(ev.clientY - lastBg.y) < 6) {
+          lastBg = null; addNode(wx, wy); return;
+        }
+        lastBg = { t: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+        drag = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, vx: view.x, vy: view.y };
+        if (sel) { sel = null; drawInsp(); }
+      }
+      canvas.setPointerCapture(ev.pointerId);
+      draw();
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      const [wx, wy] = world(ev);
+      if (drag.kind === 'pan') { view.x = drag.vx - (ev.clientX - drag.sx) / view.k; view.y = drag.vy - (ev.clientY - drag.sy) / view.k; }
+      else if (drag.kind === 'node') { drag.n.x = Math.round((wx - drag.dx) / 10) * 10; drag.n.y = Math.round((wy - drag.dy) / 10) * 10; drag.moved = true; }
+      else if (drag.kind === 'link') {
+        const a = node(drag.from);
+        pending = C.edgePath(a, { x: wx, y: wy - C.NODE_H / 2 }).d;
+      }
+      draw();
+    });
+    const end = (ev) => {
+      if (!drag) return;
+      if (drag.kind === 'node' && drag.moved) save();
+      if (drag.kind === 'link') {
+        const [wx, wy] = world(ev);
+        const t = e.nodes.find((n) => wx >= n.x - 8 && wx <= n.x + C.NODE_W && wy >= n.y && wy <= n.y + C.NODE_H);
+        if (t && t.id !== drag.from && !e.edges.some((g) => g.from === drag.from && g.to === t.id)) {
+          const g = { id: C.uid(), from: drag.from, to: t.id, label: '', vis: { mode: 'inherit' } };
+          e.edges.push(g); sel = g.id; save(); drawInsp();
+        }
+        pending = null;
+      }
+      drag = null; draw();
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    const addNode = (wx, wy) => {
+      const n = { id: C.uid(), x: Math.round((wx - C.NODE_W / 2) / 10) * 10, y: Math.round((wy - C.NODE_H / 2) / 10) * 10, label: '房間 ' + (e.nodes.length + 1), target: null, vis: { mode: 'inherit' } };
+      e.nodes.push(n); sel = n.id; save(); draw(); drawInsp();
+      const li = inspector.querySelector('input.v'); if (li) { li.focus(); li.select(); }
+    };
+    canvas.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const [wx, wy] = world(ev);
+      const k = Math.max(0.25, Math.min(3, view.k * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)));
+      const r = canvas.getBoundingClientRect();
+      view.x = wx - (ev.clientX - r.left) / k; view.y = wy - (ev.clientY - r.top) / k; view.k = k;
+      draw();
+    }, { passive: false });
+    const removeSel = () => {
+      if (!sel) return;
+      if (node(sel)) { e.nodes = e.nodes.filter((n) => n.id !== sel); e.edges = e.edges.filter((g) => g.from !== sel && g.to !== sel); }
+      else e.edges = e.edges.filter((g) => g.id !== sel);
+      sel = null; save(); draw(); drawInsp();
+    };
+    canvas.addEventListener('keydown', (ev) => { if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); removeSel(); } });
+
+    const fit = () => {
+      if (!e.nodes.length) { Object.assign(view, { x: -40, y: -40, k: 1 }); draw(); return; }
+      const [w, h] = size();
+      const xs = e.nodes.map((n) => n.x), ys = e.nodes.map((n) => n.y);
+      const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 40, x1 = Math.max(...xs) + C.NODE_W + 40, y1 = Math.max(...ys) + C.NODE_H + 40;
+      view.k = Math.max(0.25, Math.min(1.5, w / (x1 - x0), h / (y1 - y0)));
+      view.x = (x0 + x1) / 2 - w / view.k / 2; view.y = (y0 + y1) / 2 - h / view.k / 2;
+      draw();
+    };
+    const zoomBy = (f) => { const [w, h] = size(); const cx = view.x + w / view.k / 2, cy = view.y + h / view.k / 2; view.k = Math.max(0.25, Math.min(3, view.k * f)); view.x = cx - w / view.k / 2; view.y = cy - h / view.k / 2; draw(); };
+    const zoomLbl = el('span', { class: 'muted small' });
+    const controls = el('div', { class: 'flow-controls' },
+      el('button', { class: 'mini', title: '放大', onclick: () => zoomBy(1.2) }, '＋'),
+      el('button', { class: 'mini', title: '縮小', onclick: () => zoomBy(1 / 1.2) }, '－'),
+      el('button', { class: 'mini', title: '全部顯示', onclick: fit }, '⤢'), zoomLbl);
+
+    // 選取項目的屬性
+    function drawInsp() {
+      inspector.innerHTML = '';
+      const n = sel && node(sel), g = sel && !n && e.edges.find((x) => x.id === sel);
+      if (!n && !g) { inspector.append(el('div', { class: 'muted small' }, `${e.nodes.length} 個節點、${e.edges.length} 條連線。點選節點或連線以編輯。`)); return; }
+      const item = n || g;
+      item.vis = item.vis || { mode: 'inherit' };
+      const lab = el('input', { class: 'v', value: item.label || '', placeholder: n ? '名稱（空白則用連結實體的名稱，可用 [[連結]]）' : '通道說明（如：上鎖的門）' });
+      lab.addEventListener('input', () => { item.label = lab.value; save(); draw(); });
+      attachAutocomplete(lab);
+      const title = n ? '節點' : `連線：${C.stripLinks((node(g.from) || {}).label || '')} → ${C.stripLinks((node(g.to) || {}).label || '')}`;
+      inspector.append(el('div', { class: 'row-item' },
+        el('span', { class: 'range' }, title),
+        n ? entityPicker(n.target, (v) => { n.target = v || null; save({ sidebar: true }); draw(); }, e.id) : null,
+        lab,
+        visEditor(item.vis, () => { save(); }, { inherit: true, compact: true }),
+        n && n.target ? el('button', { class: 'mini', title: '開啟連結的實體', onclick: () => select(n.target) }, '↗') : null,
+        el('button', { class: 'mini danger', title: '刪除', onclick: removeSel }, '✕')));
+    }
+
+    wrap.append(controls, canvas, inspector);
+    drawInsp();
+    requestAnimationFrame(() => { if (!flowView[e.id].fitted && e.nodes.length) { flowView[e.id].fitted = true; fit(); } else draw(); });
     return wrap;
   }
 
@@ -832,6 +1061,11 @@ a{color:#7a4b12}table{border-collapse:collapse}td,th{border:1px solid #ccc;paddi
     } else {
       const md = C.entityToMarkdown(P(), e, v, idx, { level: 2 });
       body.innerHTML = C.renderMarkdown(md, { link: editorLinker(v) });
+      if (e.type === 'map' && C.entityVisible(e, v)) {
+        const h = body.querySelector('h2');
+        const m = el('div', { class: 'map-wrap', html: C.mapSvg(e, v, idx, { cell: 16, link: (t) => (v === 'gm' || C.entityVisible(t, v) || C.partialText(t, v, idx) ? { href: '#' } : null) }) });
+        h ? h.after(m) : body.prepend(m);
+      }
     }
 
     // 誰看得到

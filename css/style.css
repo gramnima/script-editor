@@ -357,3 +357,25 @@ svg.graph { width: 100%; flex: 1; background: var(--graph-bg); touch-action: non
 
 /* 主題切換時避免閃爍的過渡 */
 body, #topbar, #sidebar, #preview, .paper, input, textarea, select, button { transition: background-color .15s, border-color .15s, color .15s; }
+
+/* ===== 地圖 ===== */
+.map-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.map-bar .w { width: 64px; }
+.map-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.map-tools button.active { border-color: var(--accent); background: var(--accent-soft); }
+.map-tools .sw { display: inline-block; width: .9em; height: .9em; margin-right: .3em; vertical-align: -.1em; border: 1px solid var(--line); border-radius: 2px; }
+.map-canvas { overflow: auto; max-height: 520px; margin-bottom: 10px; touch-action: none; cursor: crosshair; user-select: none; }
+.map-canvas svg { display: block; }
+.map-ed .row-item.sel { outline: 1px solid var(--accent); border-radius: 4px; }
+.map-ed .row-item .range { flex-basis: 64px; }
+.map-wrap { overflow-x: auto; margin: .5em 0; }
+.map-wrap svg { max-width: 100%; height: auto; }
+.map-pin { cursor: pointer; }
+.flow-canvas { position: relative; height: 420px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; touch-action: none; user-select: none; outline: none; margin-bottom: 8px; cursor: grab; }
+.flow-canvas:focus { border-color: var(--accent); }
+.flow-canvas svg { display: block; }
+.flow-canvas .flow-node { cursor: move; }
+.flow-canvas .flow-handle.out { cursor: crosshair; }
+.flow-canvas .flow-edge { cursor: pointer; }
+.flow-controls { display: flex; gap: 4px; align-items: center; margin-bottom: 6px; }
+.flow-insp .row-item .range { flex: 0 0 auto; max-width: 200px; }

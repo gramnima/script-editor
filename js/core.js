@@ -19,6 +19,7 @@
   const TYPES = {
     world:     { label: '世界觀',    icon: '🌍', plural: '世界觀' },
     location:  { label: '地點',      icon: '🏰', plural: '地點' },
+    map:       { label: '地圖',      icon: '🗺', plural: '地圖' },
     faction:   { label: '勢力',      icon: '⚑',  plural: '勢力' },
     character: { label: '角色',      icon: '👤', plural: '角色' },
     item:      { label: '物品',      icon: '🗝', plural: '物品' },
@@ -62,8 +63,155 @@
     };
     if (type === 'character') { e.role = 'npc'; e.player = ''; }
     if (type === 'table') { e.dice = ''; e.rows = []; }
+    if (type === 'map') { e.mode = 'grid'; e.grid = newGrid(16, 12); e.pins = []; e.nodes = []; e.edges = []; }
     if (type === 'world') e.visibility = { mode: 'public', who: [] };
     return Object.assign(e, extra || {});
+  }
+
+  /* ---------------- 地圖 ---------------- */
+
+  /** 地形：cells 是長度 w*h 的字串，每格一個字元 */
+  const TERRAIN = {
+    '.': { label: '空白', color: 'transparent' },
+    'f': { label: '地板', color: '#b9a98a' },
+    '#': { label: '牆',   color: '#4a4350' },
+    'd': { label: '門',   color: '#8a5a2b' },
+    'g': { label: '草地', color: '#6f9a56' },
+    't': { label: '樹林', color: '#2f5e3a' },
+    'w': { label: '水',   color: '#3d6f9e' },
+    'r': { label: '道路', color: '#a08f70' },
+    'm': { label: '山岩', color: '#7a7268' },
+  };
+  const MAP_MAX = 64;
+
+  function newGrid(w, h) { return { w, h, cells: '.'.repeat(w * h) }; }
+
+  /** 調整大小，保留左上角既有內容；標記超出範圍會被移除 */
+  function resizeGrid(e, w, h) {
+    w = Math.max(1, Math.min(MAP_MAX, w | 0)); h = Math.max(1, Math.min(MAP_MAX, h | 0));
+    const g = e.grid;
+    let cells = '';
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells += x < g.w && y < g.h ? g.cells[y * g.w + x] : '.';
+    e.grid = { w, h, cells };
+    e.pins = (e.pins || []).filter((p) => p.x < w && p.y < h);
+  }
+
+  function setCell(e, x, y, ch) {
+    const g = e.grid;
+    if (x < 0 || y < 0 || x >= g.w || y >= g.h || !TERRAIN[ch]) return false;
+    const i = y * g.w + x;
+    if (g.cells[i] === ch) return false;
+    g.cells = g.cells.slice(0, i) + ch + g.cells.slice(i + 1);
+    return true;
+  }
+
+  /** 座標標示：A1、B3…（欄用字母） */
+  const coordLabel = (x, y) => (x < 26 ? String.fromCharCode(65 + x) : 'A' + String.fromCharCode(39 + x)) + (y + 1);
+
+  /** 某視角看得到的標記：標記本身可見（跟隨地圖或單獨設定） */
+  function visiblePins(e, viewer) {
+    return (e.pins || []).filter((p) => partVisible(p, e, viewer));
+  }
+
+  /* ----- 節點圖模式：nodes { id, x, y, label, target, vis }、edges { id, from, to, label, vis } ----- */
+  const NODE_W = 140, NODE_H = 40;
+
+  function visibleFlow(e, viewer) {
+    const nodes = (e.nodes || []).filter((n) => partVisible(n, e, viewer));
+    const ids = new Set(nodes.map((n) => n.id));
+    const edges = (e.edges || []).filter((g) => ids.has(g.from) && ids.has(g.to) && partVisible(g, e, viewer));
+    return { nodes, edges };
+  }
+
+  const nodeText = (n, idx) => {
+    const t = n.target && idx ? idx.byId.get(n.target) : null;
+    return stripLinks(n.label || '') || (t ? t.name : '') || '（未命名）';
+  };
+
+  /** 連線路徑：從來源右側把手到目標左側把手的貝茲曲線 */
+  function edgePath(a, b) {
+    const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2, x2 = b.x, y2 = b.y + NODE_H / 2;
+    const dx = Math.max(40, Math.abs(x2 - x1) / 2);
+    return { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
+  }
+
+  /**
+   * 節點圖 SVG。opts.viewBox 指定視窗（編輯器用）；opts.editor 顯示把手；opts.sel 選取的節點/連線 id。
+   */
+  function flowSvg(e, viewer, idx, opts) {
+    opts = opts || {};
+    const { nodes, edges } = visibleFlow(e, viewer);
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    let vb = opts.viewBox;
+    if (!vb) {
+      if (!nodes.length) vb = [0, 0, 300, 120];
+      else {
+        const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
+        const x0 = Math.min(...xs) - 30, y0 = Math.min(...ys) - 30;
+        vb = [x0, y0, Math.max(...xs) + NODE_W + 30 - x0, Math.max(...ys) + NODE_H + 30 - y0];
+      }
+    }
+    const size = opts.viewBox ? 'width="100%" height="100%"' : `width="${vb[2]}" height="${vb[3]}"`;
+    const out = [`<svg class="map-svg flow-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" ${size}>`,
+      `<defs><marker id="fa-${e.id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a7f70"/></marker>` +
+      `<pattern id="fd-${e.id}" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#c9c0b0"/></pattern></defs>`,
+      `<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#f4efe4"/>`,
+      `<rect class="flow-bg" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#fd-${e.id})"/>`];
+    for (const g of edges) {
+      const p = edgePath(byId.get(g.from), byId.get(g.to));
+      const sel = opts.sel === g.id;
+      out.push(`<g class="flow-edge" data-edge="${g.id}"><path d="${p.d}" fill="none" stroke="transparent" stroke-width="12"/>` +
+        `<path d="${p.d}" fill="none" stroke="${sel ? '#e0a458' : '#8a7f70'}" stroke-width="${sel ? 3 : 2}" marker-end="url(#fa-${e.id})"/>` +
+        (g.label ? `<text x="${p.mx}" y="${p.my - 6}" text-anchor="middle" font-size="12" fill="#5a5048" paint-order="stroke" stroke="#f4efe4" stroke-width="4">${escHtml(stripLinks(g.label))}</text>` : '') + '</g>');
+    }
+    if (opts.pending) out.push(`<path d="${opts.pending}" fill="none" stroke="#e0a458" stroke-width="2" stroke-dasharray="5 4"/>`);
+    for (const n of nodes) {
+      const t = n.target && idx ? idx.byId.get(n.target) : null;
+      const sel = opts.sel === n.id;
+      let label = escHtml(nodeText(n, idx));
+      const icon = t && TYPES[t.type] ? TYPES[t.type].icon + ' ' : '';
+      let g = `<g class="flow-node" data-node="${n.id}"><title>${label}</title>` +
+        `<rect x="${n.x}" y="${n.y}" width="${NODE_W}" height="${NODE_H}" rx="8" fill="#fffdf8" stroke="${sel ? '#e0a458' : '#8a7f70'}" stroke-width="${sel ? 3 : 1.5}"/>` +
+        `<text x="${n.x + NODE_W / 2}" y="${n.y + NODE_H / 2 + 5}" text-anchor="middle" font-size="13" fill="#2b2620">${escHtml(icon)}${label.length > 14 ? label.slice(0, 13) + '…' : label}</text>`;
+      if (opts.editor) g += `<circle class="flow-handle in" cx="${n.x}" cy="${n.y + NODE_H / 2}" r="5" fill="#8a7f70"/>` +
+        `<circle class="flow-handle out" data-handle="${n.id}" cx="${n.x + NODE_W}" cy="${n.y + NODE_H / 2}" r="6" fill="#e0a458" stroke="#fff" stroke-width="1.5"/>`;
+      g += '</g>';
+      const l = t && opts.link ? opts.link(t) : null;
+      out.push(l ? `<a href="${l.href}" class="wl" data-id="${t.id}">${g}</a>` : g);
+    }
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  /**
+   * 地圖 SVG。opts.link(target) -> { href, id } | null：決定標記是否可點。
+   */
+  function mapSvg(e, viewer, idx, opts) {
+    opts = opts || {};
+    if (e.mode === 'flow') return flowSvg(e, viewer, idx, opts);
+    const g = e.grid, S = opts.cell || 24;
+    const out = [`<svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.w * S} ${g.h * S}" width="${g.w * S}" height="${g.h * S}">`];
+    out.push(`<rect width="${g.w * S}" height="${g.h * S}" fill="#f4efe4"/>`);
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      const t = TERRAIN[g.cells[y * g.w + x]];
+      if (t && t.color !== 'transparent') out.push(`<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" fill="${t.color}"/>`);
+    }
+    out.push(`<g stroke="rgba(0,0,0,.12)" stroke-width="1">`);
+    for (let x = 1; x < g.w; x++) out.push(`<line x1="${x * S}" y1="0" x2="${x * S}" y2="${g.h * S}"/>`);
+    for (let y = 1; y < g.h; y++) out.push(`<line x1="0" y1="${y * S}" x2="${g.w * S}" y2="${y * S}"/>`);
+    out.push('</g>');
+    visiblePins(e, viewer).forEach((p, i) => {
+      const t = p.target && idx ? idx.byId.get(p.target) : null;
+      const title = escHtml((p.label || (t ? t.name : '')) + ' (' + coordLabel(p.x, p.y) + ')');
+      const cx = p.x * S + S / 2, cy = p.y * S + S / 2;
+      let pin = `<g class="map-pin" data-pin="${i}"><title>${title}</title><circle cx="${cx}" cy="${cy}" r="${S * 0.42}" fill="#c0392b" stroke="#fff" stroke-width="2"/>` +
+        `<text x="${cx}" y="${cy + S * 0.16}" text-anchor="middle" font-size="${S * 0.45}" font-weight="bold" fill="#fff">${(e.pins || []).indexOf(p) + 1}</text></g>`;
+      const l = t && opts.link ? opts.link(t) : null;
+      if (l) pin = `<a href="${l.href}" class="wl" data-id="${t.id}">${pin}</a>`;
+      out.push(pin);
+    });
+    out.push('</svg>');
+    return out.join('');
   }
 
   /* ---------------- 索引 ---------------- */
@@ -107,6 +255,9 @@
     for (const f of e.fields || []) t.push(f.key, f.value);
     for (const r of e.relations || []) t.push(r.label, r.note);
     for (const row of e.rows || []) t.push(row.text);
+    for (const p of e.pins || []) t.push(p.label);
+    for (const n of e.nodes || []) t.push(n.label);
+    for (const g of e.edges || []) t.push(g.label);
     return t.filter(Boolean);
   }
 
@@ -123,6 +274,7 @@
         }
       }
       for (const r of e.relations || []) if (r.target && idx.byId.has(r.target) && r.target !== e.id) set.add(r.target);
+      for (const p of [...(e.pins || []), ...(e.nodes || [])]) if (p.target && idx.byId.has(p.target) && p.target !== e.id) set.add(p.target);
       map.set(e.id, set);
     }
     return map;
@@ -308,10 +460,12 @@
     project.entities = project.entities.filter((e) => e.id !== id);
     for (const e of project.entities) {
       e.relations = (e.relations || []).filter((r) => r.target !== id);
+      for (const p of [...(e.pins || []), ...(e.nodes || [])]) if (p.target === id) p.target = null;
       const strip = (vis) => { if (vis && vis.who) vis.who = vis.who.filter((w) => w !== id); };
       strip(e.visibility);
       for (const f of e.fields || []) strip(f.vis);
       for (const r of e.relations || []) strip(r.vis);
+      for (const p of [...(e.pins || []), ...(e.nodes || []), ...(e.edges || [])]) strip(p.vis);
     }
     project.updatedAt = now();
   }
@@ -480,6 +634,31 @@
       L.push('', `| ${e.dice || '權重'} | 結果 |`, '|---|---|');
       for (const [range, row] of tableRanges(e)) L.push(`| ${range} | ${String(row.text || '').replace(/\|/g, '/')} |`);
     }
+    if (e.type === 'map' && e.mode === 'flow') {
+      const { nodes, edges } = visibleFlow(e, viewer);
+      const name = (n) => {
+        const t = n.target ? idx.byId.get(n.target) : null;
+        const label = filterText(n.label || '', viewer, idx).replace(/\n/g, ' ');
+        return [t ? `[[${t.name}]]` : '', label && label !== (t && t.name) ? label : ''].filter(Boolean).join('：') || '（未命名）';
+      };
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      if (nodes.length) { L.push('', '**節點**'); for (const n of nodes) L.push(`- ${name(n)}`); }
+      if (edges.length) {
+        L.push('', '**連線**');
+        for (const g of edges) L.push(`- ${name(byId.get(g.from))} → ${name(byId.get(g.to))}${g.label ? '（' + filterText(g.label, viewer, idx).replace(/\n/g, ' ') + '）' : ''}`);
+      }
+    } else if (e.type === 'map') {
+      const pins = visiblePins(e, viewer);
+      L.push('', `*地圖 ${e.grid.w}×${e.grid.h}*`);
+      if (pins.length) {
+        L.push('', '**地圖標記**');
+        for (const p of pins) {
+          const t = p.target ? idx.byId.get(p.target) : null;
+          const label = filterText(p.label || '', viewer, idx).replace(/\n/g, ' ');
+          L.push(`${e.pins.indexOf(p) + 1}. ${coordLabel(p.x, p.y)}　${[t ? `[[${t.name}]]` : '', label].filter(Boolean).join('：') || '—'}`);
+        }
+      }
+    }
     return L.join('\n');
   }
 
@@ -551,6 +730,19 @@
       const icon = TYPES[e.type] ? TYPES[e.type].icon + ' ' : '';
       const needle = `<h3>${escHtml(icon + e.name)}`;
       html = html.split(needle).join(`<h3 id="e-${e.id}">${escHtml(icon + e.name)}`);
+    }
+    return injectMaps(project, html, pcId, idx, (t) => ((entityVisible(t, pcId) || partialText(t, pcId, idx)) ? { href: '#e-' + t.id } : null));
+  }
+
+  /** 在每個（完整可見的）地圖實體標題後插入 SVG */
+  function injectMaps(project, html, viewer, idx, link) {
+    for (const e of project.entities) {
+      if (e.type !== 'map' || !entityVisible(e, viewer)) continue;
+      const i = html.indexOf(`id="e-${e.id}"`);
+      if (i < 0) continue;
+      const j = html.indexOf('</h3>', i);
+      if (j < 0) continue;
+      html = html.slice(0, j + 5) + '<div class="map-wrap">' + mapSvg(e, viewer, idx, { link }) + '</div>' + html.slice(j + 5);
     }
     return html;
   }
@@ -658,6 +850,7 @@
       // 可見性
       if (e.visibility && e.visibility.mode === 'some' && !(e.visibility.who || []).length)
         add('warn', e, '可見性為「部分角色」但沒有勾選任何角色（等同 GM 限定）');
+      if (e.type === 'map' && !(e.mode === 'flow' ? e.nodes : e.pins).length && !e.body) add('info', e, e.mode === 'flow' ? '節點圖沒有任何節點' : '地圖上沒有任何標記');
       // 洩漏風險：公開實體的公開文字中連到 GM 限定實體
       if (e.visibility && e.visibility.mode === 'public') {
         for (const l of parseLinks(filterText(e.body, '__public__', idx) + '\n' + (e.summary || ''))) {
@@ -698,6 +891,18 @@
       if (!out.visibility || !out.visibility.mode) out.visibility = { mode: 'gm', who: [] };
       out.visibility.who = out.visibility.who || [];
       if (out.type === 'table') out.rows = Array.isArray(out.rows) ? out.rows : [];
+      if (out.type === 'map') {
+        const g = out.grid || {};
+        const w = Math.max(1, Math.min(MAP_MAX, g.w | 0 || 16)), h = Math.max(1, Math.min(MAP_MAX, g.h | 0 || 12));
+        const cells = String(g.cells || '').split('').map((c) => (TERRAIN[c] ? c : '.')).join('');
+        out.grid = { w, h, cells: (cells + '.'.repeat(w * h)).slice(0, w * h) };
+        out.pins = (Array.isArray(out.pins) ? out.pins : []).filter((p) => p && p.x >= 0 && p.y >= 0 && p.x < w && p.y < h);
+        out.mode = out.mode === 'flow' ? 'flow' : 'grid';
+        const num = (v) => (Number.isFinite(+v) ? +v : 0);
+        out.nodes = (Array.isArray(out.nodes) ? out.nodes : []).filter((n) => n && n.id).map((n) => Object.assign(n, { x: num(n.x), y: num(n.y) }));
+        const nid = new Set(out.nodes.map((n) => n.id));
+        out.edges = (Array.isArray(out.edges) ? out.edges : []).filter((g) => g && nid.has(g.from) && nid.has(g.to));
+      }
       return out;
     });
     return p;
@@ -713,6 +918,7 @@
     escHtml, renderInline, renderMarkdown,
     entityToMarkdown, handoutMarkdown, handoutHtml, handoutLinker, stripLinks,
     rollDice, rollTable, tableRanges,
+    TERRAIN, MAP_MAX, NODE_W, NODE_H, edgePath, visibleFlow, newGrid, resizeGrid, setCell, coordLabel, visiblePins, mapSvg, injectMaps,
     check,
   };
 });

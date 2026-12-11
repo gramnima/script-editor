@@ -127,3 +127,45 @@ test('only-block in hidden entity reaches the named PC only', () => {
   assert.doesNotMatch(a, /國王摘要|公開以外|不該出現/);
   assert.doesNotMatch(Core.handoutMarkdown(p, bob.id), /國王/);
 });
+
+test('map: pins respect visibility, links, delete and normalize', () => {
+  const { p, alice, bob, king } = mini();
+  const m = Core.newEntity('map', '王城', { visibility: { mode: 'public', who: [] } });
+  p.entities.push(m);
+  Core.setCell(m, 0, 0, '#');
+  assert.strictEqual(m.grid.cells[0], '#');
+  m.pins.push({ x: 1, y: 1, target: king.id, label: '王座', vis: { mode: 'inherit' } });
+  m.pins.push({ x: 2, y: 2, target: null, label: '密道', vis: { mode: 'some', who: [alice.id] } });
+  const idx = Core.buildIndex(p);
+  assert.strictEqual(Core.visiblePins(m, alice.id).length, 2);
+  assert.strictEqual(Core.visiblePins(m, bob.id).length, 1);
+  assert.ok(Core.outgoing(p, idx).get(m.id).has(king.id));
+  assert.doesNotMatch(Core.entityToMarkdown(p, m, bob.id, idx), /密道/);
+  assert.match(Core.handoutHtml(p, alice.id), /<svg class="map-svg"[\s\S]*密道/);
+  Core.resizeGrid(m, 2, 2);
+  assert.strictEqual(m.pins.length, 1);
+  assert.strictEqual(m.grid.cells.length, 4);
+  Core.deleteEntity(p, king.id);
+  assert.strictEqual(m.pins[0].target, null);
+  const n = Core.normalizeProject(JSON.parse(JSON.stringify({ entities: [{ type: 'map', name: 'x', grid: { w: 3, h: 2, cells: '#?' } }] })));
+  assert.strictEqual(n.entities[0].grid.cells, '#.....');
+});
+
+test('map flow mode: node/edge visibility, markdown, normalize', () => {
+  const { p, alice, bob, king } = mini();
+  const m = Core.newEntity('map', '地城', { visibility: { mode: 'public', who: [] }, mode: 'flow' });
+  p.entities.push(m);
+  m.nodes.push({ id: 'a', x: 0, y: 0, label: '入口', vis: { mode: 'inherit' } });
+  m.nodes.push({ id: 'b', x: 200, y: 0, target: king.id, label: '', vis: { mode: 'inherit' } });
+  m.nodes.push({ id: 'c', x: 200, y: 100, label: '寶庫', vis: { mode: 'some', who: [alice.id] } });
+  m.edges.push({ id: 'e1', from: 'a', to: 'b', label: '走廊' }, { id: 'e2', from: 'b', to: 'c', label: '暗門' });
+  const idx = Core.buildIndex(p);
+  assert.strictEqual(Core.visibleFlow(m, bob.id).edges.length, 1);
+  const md = Core.entityToMarkdown(p, m, bob.id, idx);
+  assert.match(md, /入口 → \[\[國王\]\]（走廊）/);
+  assert.doesNotMatch(md, /寶庫|暗門/);
+  assert.match(Core.handoutHtml(p, alice.id), /flow-svg[\s\S]*寶庫/);
+  assert.ok(Core.outgoing(p, idx).get(m.id).has(king.id));
+  const n = Core.normalizeProject(JSON.parse(JSON.stringify({ entities: [Object.assign({}, m, { edges: [...m.edges, { id: 'x', from: 'a', to: 'zz' }] })] })));
+  assert.strictEqual(n.entities[0].edges.length, 2);
+});
