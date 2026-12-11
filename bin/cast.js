@@ -18,7 +18,7 @@ const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FIL
   check                        驗證整份資料（有錯誤時 exit 1）
   path <地點> <地點>           地圖上的最短路徑：{dist, places, routes}；到不了 exit 1
   schema [集合]                欄位定義
-  prompt <角色id> [--context 文字] [--json]
+  prompt <角色id> [--context 文字] [--scene 場景id] [--json]
                                組出該 NPC 的 system prompt；context 用來觸發有 keys 的 lore
 
 寫入（成功時輸出 {"ok":true,...}；驗證失敗不寫入，exit 1）
@@ -41,7 +41,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (!a.startsWith('--')) { args.push(a); continue; }
   const k = a.slice(2);
-  if (['file', 'context', 'port', 'host'].includes(k)) flags[k] = argv[++i];
+  if (['file', 'context', 'scene', 'port', 'host'].includes(k)) flags[k] = argv[++i];
   else flags[k] = true;
 }
 const file = path.resolve(flags.file ?? process.env.CAST_FILE ?? 'data/world.json');
@@ -86,7 +86,7 @@ try {
     case 'schema': out(args[0] ? describe(schemaAt(splitPath(args[0])) ?? fail(`沒有 ${args[0]}`)) : describe()); break;
     case 'prompt': {
       need(1, 'prompt <角色id>');
-      const r = buildPrompt(read(file).doc, args[0], { context: flags.context ?? '' });
+      const r = buildPrompt(read(file).doc, args[0], { context: flags.context ?? '', sceneId: flags.scene ?? '' });
       if (flags.json) out(r);
       else { out(r.text); if (r.missing.length) process.stderr.write(`未定義的引用：${r.missing.join(', ')}\n`); }
       break;

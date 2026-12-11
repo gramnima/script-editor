@@ -42,12 +42,12 @@ function relLines(doc, c) {
 }
 
 // 回傳 { text, sections, used: { lore, secrets }, missing }
-export function buildPrompt(doc, charId, { context = '' } = {}) {
+export function buildPrompt(doc, charId, { context = '', sceneId = '' } = {}) {
   const c = doc.chars.find(x => x.id === charId);
   if (!c) throw new Error(`找不到角色 ${charId}`);
   const sections = [];
   const add = (title, lines) => { const b = lines.filter(Boolean); if (b.length) sections.push({ title, body: b.join('\n') }); };
-  const used = { lore: [], secrets: [] };
+  const used = { lore: [], secrets: [], scene: sceneId || null };
 
   add('演出規則', doc.rules.map(r => `- ${r}`));
 
@@ -59,6 +59,18 @@ export function buildPrompt(doc, charId, { context = '' } = {}) {
     lore.push(`### ${l.title}\n${l.text}`);
   }
   add('世界（一般人都知道）', lore);
+
+  if (sceneId) {
+    const scene = doc.scenes.find(x => x.id === sceneId);
+    if (!scene) throw new Error(`找不到場景 ${sceneId}`);
+    const people = scene.people.map(id => doc.chars.find(x => x.id === id)?.name ?? id);
+    add(`當下場景：${scene.title}`, [
+      `地點：${scene.place}`,
+      scene.background && `事發背景：${scene.background}`,
+      people.length && `參與人物：${people.join('、')}`,
+      scene.dialogue && `對話情境（由 LLM 即時對戲，不預設台詞）：${scene.dialogue}`,
+    ]);
+  }
 
   const counted = doc.axes.filter(a => !a.noAvg);
   const avg = counted.length ? counted.reduce((s, a) => s + (c.stats[a.id] ?? 0), 0) / counted.length : 0;

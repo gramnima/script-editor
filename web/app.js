@@ -45,7 +45,7 @@ const VIEWS = [
   ...Object.entries(ROOT.fields).filter(([, n]) => !n.group).map(([key, n]) => ({ key, label: n.label, icon: n.icon })),
   { key: 'settings', label: '設定', icon: 'tune' },
 ];
-const S = { doc: null, rev: null, view: 'chars', sel: null, edge: null, trip: { from: null, to: null }, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
+const S = { doc: null, rev: null, view: 'chars', sel: null, edge: null, trip: { from: null, to: null }, q: '', tab: 'card', ctx: '', scene: '', stale: false, errors: [], serverErrors: [] };
 const pending = new Map(); // path → { timer, value }：尚未送出的輸入
 
 // ---------- 與 server 溝通 ----------
@@ -127,6 +127,7 @@ function subOf(coll, x) {
     case 'secrets': return x.text;
     case 'numbers': return `{{${x.id}}} = ${x.value} ${x.unit}`;
     case 'chars': return `${x.role} · ${x.place}`;
+    case 'scenes': return `${x.place} · ${x.people.map(charName).join('、') || '尚未選人物'}`;
     default: { const s = ROOT.fields[coll].item.subtitle; return s ? x[s] : ''; }
   }
 }
@@ -809,7 +810,7 @@ function promptView(c) {
   const meta = h('div', { class: 'row' });
   const cmd = h('code', { class: 'cmd' });
   const update = () => {
-    const r = buildPrompt(S.doc, c.id, { context: S.ctx });
+    const r = buildPrompt(S.doc, c.id, { context: S.ctx, sceneId: S.scene });
     pre.textContent = r.text;
     meta.replaceChildren(
       h('span', { class: 'label-l' }, `${r.text.length} 字`),
@@ -820,12 +821,15 @@ function promptView(c) {
       h('span', { style: 'flex:1' }),
       h('button', { class: 'btn tonal has-icon st', onclick: () => { navigator.clipboard?.writeText(r.text); snack('已複製提示'); } }, svg('content_copy'), '複製'),
     );
-    cmd.textContent = `cast prompt ${c.id}${S.ctx ? ` --context ${JSON.stringify(S.ctx)}` : ''}`;
+    cmd.textContent = `cast prompt ${c.id}${S.ctx ? ` --context ${JSON.stringify(S.ctx)}` : ''}${S.scene ? ` --scene ${S.scene}` : ''}`;
   };
   update();
   sideRefresh = update;
   const keyed = S.doc.lore.filter(l => l.keys.length);
   out.append(
+    h('label', { class: 'tf' }, h('span', { class: 'lab' }, '當下場景'),
+      h('select', { value: S.scene, onchange: e => { S.scene = e.target.value; update(); } },
+        h('option', { value: '' }, '不指定場景'), ...S.doc.scenes.map(x => h('option', { value: x.id }, x.title)))),
     h('label', { class: 'tf' }, h('span', { class: 'lab' }, '模擬對話內容（觸發有關鍵字的 lore）'),
       h('input', { value: S.ctx, 'data-fk': 'ctx', placeholder: keyed.length ? `關鍵字：${keyed.flatMap(l => l.keys).join('、')}` : '目前沒有設定關鍵字的 lore', oninput: e => { S.ctx = e.target.value; update(); } })),
     meta, pre, h('div', { class: 'body-s muted' }, 'agent / 遊戲端用同一個 builder：'), cmd,

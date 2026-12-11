@@ -101,6 +101,15 @@ const PLACE = obj({
   description: long('說明'),
 }, { title: 'id' });
 
+const SCENE = obj({
+  id: id(),
+  title: text('場景名稱'),
+  place: ref('地點', 'places'),
+  people: refs('參與人物', 'chars'),
+  background: long('事發背景', { hint: '只記錄進入場景時已發生、會影響當下的事' }),
+  dialogue: long('對話情境', { hint: '寫談話焦點、立場與張力，不預寫台詞；實際對戲交給 LLM，已發生對話由對話紀錄補入' }),
+}, { title: 'title', subtitle: 'place' });
+
 const NUMBER = obj({
   id: id(),
   label: text('說明'),
@@ -116,6 +125,7 @@ export const ROOT = obj({
   mobs: list('生物', MOB, { icon: 'pets' }),
   rels: list('關係', REL, { icon: 'hub' }),
   routes: list('地圖', ROUTE, { icon: 'map', hint: '地點之間的路線與距離' }),
+  scenes: list('場景', SCENE, { icon: 'menu_book', hint: '記錄地點、參與人物、事發背景與對話情境；不預寫台詞' }),
   lore: list('世界觀', LORE, { icon: 'menu_book', hint: '一般人知道的設定' }),
   secrets: list('秘密', SECRET, { icon: 'key', hint: '只有 knows 包含它的角色會拿到' }),
   numbers: list('數字', NUMBER, { icon: 'tag', hint: '文字中用 {{id}} 引用，地點 {{place:名稱}}、角色 {{char:id}}、生物 {{mob:id}}，輸入 {{ 可挑選；文件用 <!--n:id-->值<!--/n-->' }),
