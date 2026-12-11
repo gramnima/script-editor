@@ -175,7 +175,8 @@ input[type=range] { width: 100%; accent-color: var(--md-sys-color-primary); heig
 .radar .s1 { fill: color-mix(in srgb, var(--md-sys-color-tertiary) 25%, transparent); stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
 .radar .legend { display: flex; gap: 16px; justify-content: center; }
 .radar .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
-@media (max-width: 1100px) { .grid.radar-grid { grid-template-columns: 1fr; } .radar-grid > .radar { grid-column: 1; grid-row: auto; max-width: 320px; } }
+.card { container-type: inline-size; }
+@container (max-width: 640px) { .grid.radar-grid { grid-template-columns: 1fr; } .radar-grid > .radar { grid-column: 1; grid-row: auto; max-width: 320px; } }
 
 /* 關係圖 */
 .relgraph { width: 100%; height: auto; max-height: 42vh; display: block; border-radius: var(--shape-m); background: var(--md-sys-color-surface-container-lowest); touch-action: none; user-select: none; }
@@ -246,3 +247,11 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 .sliders:has(.dual) { grid-template-columns: max-content 1fr 6.5em; }
 .tf .dual input, .tf .dual input:focus, .tf .dual input:hover { min-height: 0; padding: 0; border: 0; }
 .dual .track { background: var(--md-sys-color-outline-variant); }
+
+/* 各頁側欄固定在右（寬視窗才有，見 WIDE_MQ） */
+.split.side-split { grid-template-columns: minmax(0, 960px) minmax(340px, 420px); }
+.side-split .split-side { max-height: calc(100vh - 64px - 12px - 24px); overflow-y: auto; border-radius: var(--shape-m); }
+.side-split .split-main > .card, .side-split .split-main > .dhead { max-width: 960px; }
+.side-row { display: flex; flex-direction: column; gap: 2px; }
+.side-row .switch { min-height: 40px; }
+.side-row > .body-s { padding-left: 64px; }

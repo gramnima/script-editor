@@ -2,7 +2,7 @@
 // server 寫檔後經 SSE 推回，所以 agent 用 CLI 改的東西會即時出現在這裡。
 import { ROOT, GRADES } from '/src/schema.js';
 import { apply, validate, refsTo, get, idsOf } from '/src/model.js';
-import { buildPrompt, loreHit } from '/src/prompt.js';
+import { buildPrompt, loreHit, expandNumbers } from '/src/prompt.js';
 import { ICONS } from '/web/icons.js';
 
 // ---------- DOM 小工具 ----------
@@ -45,7 +45,7 @@ const VIEWS = [
   ...Object.entries(ROOT.fields).filter(([, n]) => !n.group).map(([key, n]) => ({ key, label: n.label, icon: n.icon })),
   { key: 'settings', label: '設定', icon: 'tune' },
 ];
-const S = { doc: null, rev: null, view: 'chars', sel: null, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
+const S = { doc: null, rev: null, view: 'chars', sel: null, focus: null, q: '', tab: 'card', ctx: '', stale: false, errors: [], serverErrors: [] };
 const pending = new Map(); // path → { timer, value }：尚未送出的輸入
 
 // ---------- 與 server 溝通 ----------
@@ -75,7 +75,7 @@ function save(path, value, delay = 400) {
   if (p) clearTimeout(p.timer);
   const go = () => { pending.delete(path); send({ op: 'set', path, value }); };
   if (delay === 0) go(); else pending.set(path, { value, timer: setTimeout(go, delay) });
-  renderList(); renderRail();
+  renderList(); renderRail(); sideRefresh?.();
 }
 // 結構性 op（add / rm / mv）：等 server 回應再重新載入
 async function structural(op) {
@@ -229,13 +229,22 @@ function detailView() {
   if (S.view === 'settings') return settingsView();
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
-  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null), relFocus(item?.id ?? null)))];
+  sideRefresh = null;
+  // 視窗夠寬：表單左、側欄固定在右。窄視窗：角色用分頁、生物雷達留在卡片裡、其他側欄接在表單下方
+  if (item && SIDES[coll] && WIDE_MQ.matches) {
+    const out = [h('div', { class: 'split side-split' }, h('div', { class: 'split-main' }, itemCards(coll, n, item, true)),
+      h('aside', { class: 'split-side' }, SIDES[coll](item)))];
+    if (coll === 'secrets') out.push(secretMatrix(item.id)); // 矩陣很寬，放在下方整列
+    return out;
+  }
+  if (item && SIDES[coll] && !['chars', 'mobs'].includes(coll)) return [...itemCards(coll, n, item), SIDES[coll](item)];
+  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null, { focus: S.focus, onPick: id => { S.focus = id; renderDetail(true); } }), relFocus(item?.id ?? null)))];
   if (!item && coll === 'secrets') return [secretMatrix(null)];
   if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
   return itemCards(coll, n, item);
 }
 
-function itemCards(coll, n, item) {
+function itemCards(coll, n, item, wide = false) {
   const base = `${coll}/${item.id}`;
 
   const head = h('div', { class: 'dhead' },
@@ -247,18 +256,19 @@ function itemCards(coll, n, item) {
     iconBtn('delete', '刪除', () => removeItem(coll, item)),
   );
   const out = [head];
-  if (coll === 'chars') {
+  if (coll === 'chars' && !wide) {
     out.push(h('div', { class: 'tabs', role: 'tablist' }, [['card', '角色卡'], ['prompt', '提示預覽']].map(([k, l]) =>
       h('button', { class: 'tab st', role: 'tab', 'aria-selected': String(S.tab === k), onclick: () => { S.tab = k; renderDetail(true); } }, l))));
     if (S.tab === 'prompt') return [...out, promptView(item)];
   }
   const groups = GROUPS[coll] ?? [['', Object.keys(n.item.fields).filter(k => k !== 'id')]];
-  for (const [title, keys] of groups) {
+  for (let [title, keys] of groups) {
+    if (wide && coll === 'mobs') keys = keys.filter(k => k !== '@radar'); // 雷達移到側欄
     const cell = k => k === '@rels' ? relsOf(item) : k === '@radar' ? radarOf(n, item) : k === '@range' ? rangeSliders(n, base, item) : field(n.item.fields[k], `${base}/${k}`, item[k]);
     out.push(h('section', { class: 'card' }, title ? h('h3', {}, title) : null,
       h('div', { class: `grid ${keys.includes('@radar') ? 'radar-grid' : ''}` }, keys.map(cell))));
   }
-  if (coll === 'secrets') out.splice(1, 0, secretMatrix(item.id));
+  if (coll === 'secrets' && !wide) out.splice(1, 0, secretMatrix(item.id));
   return out;
 }
 
@@ -477,8 +487,8 @@ const globalRelPos = JSON.parse(localStorage.getItem(POS_KEY) ?? '{}');
 // opt：只畫部分角色 / 關係（focus 圖），位置另給且不存
 let graphSeq = 0;
 function relGraph(selId, opt = {}) {
-  const { W = 480, H = 480, chars = S.doc.chars, rels = S.doc.rels, pos: relPos = globalRelPos, persist = true, labelLen = 14, full = false,
-    title = '人物關係圖', hint = '拖曳角色調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡 · 滑過角色只顯示他的關係' } = opt;
+  const { W = 480, H = 480, chars = S.doc.chars, rels = S.doc.rels, pos: relPos = globalRelPos, persist = true, labelLen = 14, full = false, focus = null, onPick = null,
+    title = '人物關係圖', hint = '點角色看他的關係 · 拖曳調整位置 · 點線開啟該關係 · 雙擊角色開啟角色卡' } = opt;
   const NR = 22, mk = `arrow${++graphSeq}`;
   chars.forEach((c, i) => {
     if (relPos[c.id]) return;
@@ -522,23 +532,27 @@ function relGraph(selId, opt = {}) {
   let drag = null;
   nodes.append(...chars.map(c => {
     const p = relPos[c.id];
-    const hl = sel && (sel.from === c.id || sel.to === c.id);
+    const hl = c.id === focus || (sel && (sel.from === c.id || sel.to === c.id));
     return s('g', { class: `n ${hl ? 'hl' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': c.id,
       onpointerenter: () => { if (!drag) { hover = c.id; draw(); } }, onpointerleave: () => { if (!drag) { hover = null; draw(); } },
       ondblclick: () => nav('chars', c.id) },
       s('circle', { r: NR }), s('text', {}, avatarOf('chars', c)), s('text', { class: 'nm', y: NR + 14 }, c.name),
-      s('title', {}, `${c.name}（${c.role}）\n拖曳移動，雙擊開啟角色`));
+      s('title', {}, `${c.name}（${c.role}）\n點選看關係，拖曳移動，雙擊開啟角色`));
   }));
   const toSvg = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());
   const move = e => {
     const q = toSvg(e);
+    if (!drag.moved && Math.hypot(q.x + drag.dx - relPos[drag.id].x, q.y + drag.dy - relPos[drag.id].y) < 3) return;
+    drag.moved = true;
     relPos[drag.id] = { x: Math.max(NR, Math.min(W - NR, q.x + drag.dx)), y: Math.max(NR, Math.min(H - NR - 16, q.y + drag.dy)) };
     drag.g.setAttribute('transform', `translate(${relPos[drag.id].x},${relPos[drag.id].y})`);
     draw();
   };
   const up = () => {
     removeEventListener('pointermove', move); removeEventListener('pointerup', up);
-    drag = null; if (persist) localStorage.setItem(POS_KEY, JSON.stringify(relPos));
+    const d = drag; drag = null;
+    if (d.moved) { if (persist) localStorage.setItem(POS_KEY, JSON.stringify(relPos)); }
+    else onPick?.(d.id);
   };
   svgEl.addEventListener('pointerdown', e => {
     const g = e.target.closest('g.n'); if (!g || e.button !== 0) return;
@@ -551,17 +565,22 @@ function relGraph(selId, opt = {}) {
   draw();
   return h('section', { class: 'card' }, h('h3', {}, title), h('p', { class: 'hint body-s muted' }, hint), svgEl);
 }
-// 右下：只留選中關係的兩個角色與他們之間的所有關係
+// 右下：選中角色（點關係圖上的角色；否則取選中關係的 from）與直接相連的角色
 function relFocus(selId) {
   const sel = S.doc.rels.find(r => r.id === selId);
-  if (!sel) return h('section', { class: 'card' }, h('h3', {}, '目標人物'), h('p', { class: 'body-s muted' }, '選一條關係，這裡只顯示那兩個角色之間的關係'));
-  const ids = [...new Set([sel.from, sel.to])];
-  const W = 480, H = 220;
-  const pos = ids.length === 1 ? { [ids[0]]: { x: W / 2, y: H / 2 + 20 } } : { [sel.from]: { x: 70, y: H / 2 - 8 }, [sel.to]: { x: W - 70, y: H / 2 - 8 } };
-  return relGraph(selId, { W, H, pos, persist: false, full: true, labelLen: 22,
-    chars: ids.map(id => S.doc.chars.find(c => c.id === id)).filter(Boolean),
-    rels: S.doc.rels.filter(r => ids.includes(r.from) && ids.includes(r.to)),
-    title: `目標人物：${charName(sel.from)} ${sel.dir === 'two' ? '⇄' : '→'} ${charName(sel.to)}`, hint: '只顯示這兩人之間的關係' });
+  const me = S.doc.chars.find(c => c.id === S.focus) ?? S.doc.chars.find(c => c.id === sel?.from);
+  if (!me) return h('section', { class: 'card' }, h('h3', {}, '目標人物'), h('p', { class: 'body-s muted' }, '點上方關係圖中的角色，這裡只顯示他和直接相連的人'));
+  const rels = S.doc.rels.filter(r => r.from === me.id || r.to === me.id);
+  const others = [...new Set(rels.map(r => (r.from === me.id ? r.to : r.from)))].filter(id => id !== me.id);
+  const W = 480, H = 260, cx = W / 2, cy = H / 2 - 8;
+  const pos = { [me.id]: { x: cx, y: cy } };
+  others.forEach((id, i) => {
+    const a = Math.PI + i * 2 * Math.PI / others.length; // 從左邊開始排，兩人時一左一右
+    pos[id] = { x: cx + 175 * Math.cos(a), y: cy + 85 * Math.sin(a) };
+  });
+  return relGraph(selId, { W, H, pos, persist: false, full: true, labelLen: 16, focus: me.id,
+    chars: [me.id, ...others].map(id => S.doc.chars.find(c => c.id === id)).filter(Boolean), rels,
+    title: `目標人物：${me.name}`, hint: others.length ? `${me.name} 與 ${others.map(charName).join('、')}` : `${me.name} 沒有關係` });
 }
 
 // 秘密 × 角色 的 0/1 矩陣：格子 = 該角色 knows 是否包含該秘密
@@ -583,6 +602,67 @@ function secretMatrix(selId) {
 }
 
 // ---------- 提示預覽 ----------
+const WIDE_MQ = matchMedia('(min-width: 1400px)');
+WIDE_MQ.addEventListener('change', () => { S.tab = 'card'; renderDetail(true); });
+let sideRefresh = null; // 欄位改動時即時更新側欄
+const sideCard = (title, ...kids) => h('section', { class: 'card' }, h('h3', {}, title), ...kids);
+const SIDES = {
+  chars: c => sideCard('提示預覽', promptView(c)),
+  mobs: m => sideCard('能力雷達', radarOf(ROOT.fields.mobs, m)),
+  lore: loreSide,
+  secrets: secretSide,
+  numbers: numberSide,
+};
+
+// 世界觀：觸發測試 + 進提示時的樣子（數字已展開）
+function loreSide(l) {
+  const status = h('div', { class: 'row' }), pre = h('pre', { class: 'prompt' });
+  const update = () => {
+    const x = S.doc.lore.find(y => y.id === l.id) ?? l;
+    const hit = loreHit(x, S.ctx);
+    status.replaceChildren(h('span', { class: 'chip filter', 'aria-pressed': String(!!hit) }, hit === 'always' ? '常駐：每次都放進提示' : hit ? '命中：這段對話會放進提示' : '未命中：不會放進提示'));
+    pre.textContent = `### ${x.title}\n${expandNumbers(S.doc, x.text)}`;
+  };
+  update();
+  sideRefresh = update;
+  return sideCard('觸發測試',
+    h('label', { class: 'tf' }, h('span', { class: 'lab' }, '模擬對話內容'),
+      h('input', { value: S.ctx, 'data-fk': 'ctx', placeholder: l.keys.length ? `關鍵字：${l.keys.join('、')}` : '沒有關鍵字，永遠常駐', oninput: e => { S.ctx = e.target.value; update(); } })),
+    status, h('div', { class: 'body-s muted' }, '放進提示時的樣子：'), pre);
+}
+
+// 秘密：誰知道（直接切換）+ 他們的守密方式
+function secretSide(x) {
+  const knowers = S.doc.chars.filter(c => c.knows.includes(x.id));
+  const pre = h('pre', { class: 'prompt' });
+  const update = () => { pre.textContent = expandNumbers(S.doc, (S.doc.secrets.find(y => y.id === x.id) ?? x).text); };
+  update();
+  sideRefresh = update;
+  return sideCard(`誰知道（${knowers.length}）`,
+    h('div', { class: 'stack' }, S.doc.chars.map(c => {
+      const on = c.knows.includes(x.id);
+      return h('div', { class: 'side-row' },
+        h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on,
+          onchange: () => { save(`chars/${c.id}/knows`, on ? c.knows.filter(k => k !== x.id) : [...c.knows, x.id], 0); renderDetail(true); } }),
+          h('span', { class: 'title-s' }, c.name)),
+        on && c.guard ? h('div', { class: 'body-s muted' }, c.guard) : null);
+    })),
+    h('div', { class: 'body-s muted', style: 'margin-top:16px' }, '進提示時的樣子：'), pre);
+}
+
+// 數字：哪裡用到 {{id}}
+function numberSide(x) {
+  const tag = `{{${x.id}}}`, hits = [];
+  const walk = (v, path) => {
+    if (typeof v === 'string') { const i = v.indexOf(tag); if (i >= 0) hits.push({ path, snip: v.slice(Math.max(0, i - 24), i + tag.length + 24) }); }
+    else if (Array.isArray(v)) v.forEach((y, i) => walk(y, `${path}/${y && typeof y === 'object' && y.id ? y.id : i}`));
+    else if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) walk(y, path ? `${path}/${k}` : k);
+  };
+  walk(S.doc, '');
+  return sideCard(`引用處（${hits.length}）`, h('p', { class: 'hint body-s muted' }, `文字中寫 ${tag} 會換成 ${x.value} ${x.unit}`),
+    hits.length ? h('div', { class: 'stack' }, hits.map(u => h('button', { class: 'rel-row st', style: 'border:0;background:none;text-align:left;flex-direction:column;align-items:flex-start;font:inherit', onclick: () => gotoPath(u.path) },
+      h('code', { class: 'body-s muted' }, u.path), h('span', {}, `…${u.snip.replace(tag, `${x.value}${x.unit}`)}…`)))) : h('p', { class: 'muted' }, '還沒有地方用到'));
+}
 function promptView(c) {
   const out = h('div', { class: 'stack' });
   const pre = h('pre', { class: 'prompt' });
@@ -596,13 +676,14 @@ function promptView(c) {
       h('span', { class: 'body-s muted' }, `lore ${r.used.lore.length}／${S.doc.lore.length}`),
       ...r.used.lore.filter(x => x.hit === 'keyed').map(x => h('span', { class: 'chip filter', 'aria-pressed': 'true' }, `觸發：${titleOf('lore', S.doc.lore.find(l => l.id === x.id))}`)),
       h('span', { class: 'body-s muted' }, `秘密 ${r.used.secrets.length}`),
-      r.missing.length ? h('span', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `未定義的數字：${r.missing.join(', ')}`) : null,
+      r.missing.length ? h('span', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `未定義的數字：${r.missing.join(', ')}`) : '',
       h('span', { style: 'flex:1' }),
       h('button', { class: 'btn tonal has-icon st', onclick: () => { navigator.clipboard?.writeText(r.text); snack('已複製提示'); } }, svg('content_copy'), '複製'),
     );
     cmd.textContent = `cast prompt ${c.id}${S.ctx ? ` --context ${JSON.stringify(S.ctx)}` : ''}`;
   };
   update();
+  sideRefresh = update;
   const keyed = S.doc.lore.filter(l => l.keys.length);
   out.append(
     h('label', { class: 'tf' }, h('span', { class: 'lab' }, '模擬對話內容（觸發有關鍵字的 lore）'),
