@@ -220,15 +220,8 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 #snack.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* 詳情頁內容寬度上限：輸入框不要橫跨整個螢幕 */
-.pane.detail > .dhead, .pane.detail > .tabs, .pane.detail > .card, .pane.detail > .stack { max-width: 960px; }
+.pane.detail > .dhead, .pane.detail > .tabs, .pane.detail > .card, .pane.detail > .stack { max-width: 960px; margin-left: auto; margin-right: auto; }
 .pane.detail > .card:has(.matrix) { max-width: none; }
-
-/* 關係頁：表單左、關係圖固定在右 */
-.split { display: grid; grid-template-columns: minmax(0, 720px) minmax(320px, 440px); gap: 24px; align-items: start; }
-.split-side { position: sticky; top: 0; }
-.split-side { display: flex; flex-direction: column; gap: 16px; }
-.split-side > .card { margin: 0; }
-@media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .split-side { position: static; } }
 
 /* 雙把手範圍滑桿 */
 .dual { position: relative; height: 24px; }
@@ -248,10 +241,12 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 .tf .dual input, .tf .dual input:focus, .tf .dual input:hover { min-height: 0; padding: 0; border: 0; }
 .dual .track { background: var(--md-sys-color-outline-variant); }
 
-/* 各頁側欄固定在右（寬視窗才有，見 WIDE_MQ） */
-.split.side-split { grid-template-columns: minmax(0, 960px) minmax(340px, 420px); }
-.side-split .split-side { max-height: calc(100vh - 64px - 12px - 24px); overflow-y: auto; border-radius: var(--shape-m); }
-.side-split .split-main > .card, .side-split .split-main > .dhead { max-width: 960px; }
 .side-row { display: flex; flex-direction: column; gap: 2px; }
 .side-row .switch { min-height: 40px; }
 .side-row > .body-s { padding-left: 64px; }
+
+/* 三欄：列表 | 主要編輯區 | 預覽欄（最右側，寬視窗才有，見 WIDE_MQ） */
+.pane.side { display: none; padding: 16px; }
+main.has-side { grid-template-columns: 340px minmax(0, 1fr) minmax(360px, 440px); }
+main.has-side .pane.side { display: flex; flex-direction: column; gap: 16px; }
+.pane.side > .card { margin: 0; }

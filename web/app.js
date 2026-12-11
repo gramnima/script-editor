@@ -179,22 +179,28 @@ async function addItem() {
 // ---------- detail pane ----------
 // 有欄位正在編輯（含輸入法組字中）時不重畫，等離開詳情區再畫
 function renderDetail(force = false) {
-  const d = $('#detail');
+  const d = $('#detail'), sp = $('#side');
   const a = document.activeElement;
-  if (!force && d.contains(a) && a.matches('input, textarea, select')) { S.stale = true; return; }
+  const inPanes = d.contains(a) || sp.contains(a);
+  if (!force && inPanes && a.matches('input, textarea, select')) { S.stale = true; return; }
   S.stale = false;
-  const fk = d.contains(a) ? a.dataset.fk : null;
+  const fk = inPanes ? a.dataset.fk : null;
   const sel = fk && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-  const y = d.scrollTop;
-  d.replaceChildren(...detailView());
-  d.scrollTop = y;
+  const y = d.scrollTop, ys = sp.scrollTop;
+  sideRefresh = null;
+  const side = sideView();
+  $('#main').classList.toggle('has-side', !!side);
+  sp.replaceChildren(...(side ?? []));
+  d.replaceChildren(...detailView(!!side));
+  d.scrollTop = y; sp.scrollTop = ys;
   markErrors();
   if (fk) {
-    const el = d.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+    const el = document.querySelector(`#detail [data-fk="${CSS.escape(fk)}"], #side [data-fk="${CSS.escape(fk)}"]`);
     if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(...sel); } catch {} }
   }
 }
-$('#detail').addEventListener('focusout', e => { if (S.stale && !$('#detail').contains(e.relatedTarget)) setTimeout(() => S.stale && renderDetail(), 0); });
+for (const id of ['#detail', '#side'])
+  $(id).addEventListener('focusout', e => { if (S.stale && !$('#detail').contains(e.relatedTarget) && !$('#side').contains(e.relatedTarget)) setTimeout(() => S.stale && renderDetail(), 0); });
 
 function markErrors() {
   const d = $('#detail');
@@ -225,22 +231,31 @@ const GROUPS = {
 };
 const WIDE = new Set(['longtext', 'tags', 'lines', 'refs', 'stats', 'stance', 'list']);
 
-function detailView() {
+// 最右側欄：預覽與不需要盯著看的東西（寬視窗才有）
+const relSide = item => [relGraph(item?.id ?? null, { focus: S.focus, onPick: id => { S.focus = id; renderDetail(true); } }), relFocus(item?.id ?? null)];
+function sideView() {
+  if (!WIDE_MQ.matches || S.view === 'settings') return null;
+  const coll = S.view, item = S.doc[coll].find(x => x.id === S.sel);
+  if (coll === 'rels') return relSide(item);
+  return item && SIDES[coll] ? [SIDES[coll](item)] : null;
+}
+
+// 中間：主要編輯區。hasSide = 右側欄已經放了預覽；否則窄視窗退回：角色用分頁、生物雷達留在卡片、其他預覽接在表單下方
+function detailView(hasSide = false) {
   if (S.view === 'settings') return settingsView();
   const coll = S.view, n = ROOT.fields[coll];
   const item = S.doc[coll].find(x => x.id === S.sel);
-  sideRefresh = null;
-  // 視窗夠寬：表單左、側欄固定在右。窄視窗：角色用分頁、生物雷達留在卡片裡、其他側欄接在表單下方
-  if (item && SIDES[coll] && WIDE_MQ.matches) {
-    const out = [h('div', { class: 'split side-split' }, h('div', { class: 'split-main' }, itemCards(coll, n, item, true)),
-      h('aside', { class: 'split-side' }, SIDES[coll](item)))];
-    if (coll === 'secrets') out.push(secretMatrix(item.id)); // 矩陣很寬，放在下方整列
+  const empty = msg => [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, msg))];
+  if (hasSide) {
+    if (!item) return empty(coll === 'rels' ? '從左側列表或右側關係圖選一條關係' : '從左側選一個項目，或按 Alt+N 新增');
+    const out = itemCards(coll, n, item, true);
+    if (coll === 'secrets') out.push(secretMatrix(item.id));
     return out;
   }
-  if (item && SIDES[coll] && !['chars', 'mobs'].includes(coll)) return [...itemCards(coll, n, item), SIDES[coll](item)];
-  if (coll === 'rels') return [h('div', { class: 'split' }, h('div', { class: 'split-main' }, item ? itemCards(coll, n, item) : h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', { class: 'body-s' }, '從左側或右側關係圖選一條關係'))), h('aside', { class: 'split-side' }, relGraph(item?.id ?? null, { focus: S.focus, onPick: id => { S.focus = id; renderDetail(true); } }), relFocus(item?.id ?? null)))];
+  if (coll === 'rels') return [...(item ? itemCards(coll, n, item) : empty('從左側選一條關係')), ...relSide(item)];
   if (!item && coll === 'secrets') return [secretMatrix(null)];
-  if (!item) return [h('div', { class: 'empty' }, h('p', { class: 'title-m' }, n.label), h('p', {}, n.hint ?? ''), h('p', { class: 'body-s' }, '從左側選一個項目，或按 Alt+N 新增'))];
+  if (!item) return empty('從左側選一個項目，或按 Alt+N 新增');
+  if (SIDES[coll] && !['chars', 'mobs'].includes(coll)) return [...itemCards(coll, n, item), SIDES[coll](item)];
   return itemCards(coll, n, item);
 }
 
