@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRPG 劇本編輯器</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">📜 <span id="proj-title">劇本</span></div>
+  <nav id="tabs">
+    <button data-tab="edit">✏️ 編輯</button>
+    <button data-tab="handouts">📄 個人劇本</button>
+    <button data-tab="matrix">🧩 知識矩陣</button>
+    <button data-tab="graph">🕸 關係圖</button>
+    <button data-tab="check">🩺 檢查 <span id="check-badge" class="badge"></span></button>
+    <button data-tab="project">⚙️ 專案</button>
+  </nav>
+  <div class="top-actions">
+    <button id="btn-undo" title="復原（Ctrl+Shift+Z 或 Alt+Z）">↶ 復原</button>
+    <button id="btn-export" title="下載整個專案 JSON">⬇ 匯出</button>
+    <span id="save-status" class="muted"></span>
+  </div>
+</header>
+
+<main id="app">
+  <section id="view-edit" class="view">
+    <aside id="sidebar">
+      <div class="side-top">
+        <input id="search" type="search" placeholder="搜尋名稱／標籤／內容（Ctrl+K）">
+        <div id="new-buttons"></div>
+      </div>
+      <div id="entity-list"></div>
+    </aside>
+    <section id="editor"></section>
+    <aside id="preview">
+      <div class="preview-head">
+        <label>視角
+          <select id="viewer"></select>
+        </label>
+      </div>
+      <div id="preview-body" class="doc"></div>
+      <div id="preview-meta"></div>
+    </aside>
+  </section>
+
+  <section id="view-handouts" class="view">
+    <aside id="handout-list"></aside>
+    <section id="handout-main">
+      <div class="handout-actions">
+        <button id="ho-md">⬇ Markdown</button>
+        <button id="ho-html">⬇ HTML</button>
+        <button id="ho-print">🖨 列印 / 存 PDF</button>
+        <button id="ho-all">🖨 全部 PC 合併列印</button>
+        <button id="ho-zip">⬇ 全部下載（.md）</button>
+      </div>
+      <article id="handout-doc" class="doc paper"></article>
+    </section>
+  </section>
+
+  <section id="view-matrix" class="view pad"></section>
+  <section id="view-graph" class="view"></section>
+  <section id="view-check" class="view pad"></section>
+  <section id="view-project" class="view pad"></section>
+</main>
+
+<div id="print-area" class="doc"></div>
+<div id="ac" class="ac hidden"></div>
+<div id="toast"></div>
+<input id="import-file" type="file" accept=".json,application/json" hidden>
+
+<script src="js/core.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
