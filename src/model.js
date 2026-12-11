@@ -70,6 +70,15 @@ const retag = (doc, coll, id, fn) => eachString(doc, s => mapTags(s, (c, x) => (
 export function upgrade(doc) {
   for (const [k, n] of Object.entries(ROOT.fields)) if (isObj(doc) && !(k in doc)) doc[k] = defaultFor(n, doc);
   if (Array.isArray(doc.places)) doc.places = doc.places.map(p => typeof p === 'string' ? { id: p, description: '' } : { description: '', ...p });
+  for (const c of doc.chars ?? []) {
+    const parts = [c.persona].filter(Boolean);
+    for (const [key, label] of [['goal', '目標'], ['flaw', '弱點'], ['likes', '喜歡'], ['dislikes', '討厭'], ['stanceLabel', '立場'], ['notes', '補充']]) {
+      const value = c[key];
+      if (Array.isArray(value) ? value.length : value) parts.push(`${label}：${Array.isArray(value) ? value.join('、') : value}`);
+      delete c[key];
+    }
+    c.persona = parts.join('\n');
+  }
   return doc;
 }
 

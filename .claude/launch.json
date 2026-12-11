@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "cast", "runtimeExecutable": "node", "runtimeArgs": ["bin/cast.js", "serve"], "port": 4170 }
+  ]
+}
