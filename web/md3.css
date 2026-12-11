@@ -250,3 +250,14 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 main.has-side { grid-template-columns: 340px minmax(0, 1fr) minmax(360px, 440px); }
 main.has-side .pane.side { display: flex; flex-direction: column; gap: 16px; }
 .pane.side > .card { margin: 0; }
+
+/* 捲軸：MD3 沒有專屬元件，採用 on-surface-variant / outline 色、透明軌道、全圓角，細版 */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 40%, transparent) transparent; }
+*:hover { scrollbar-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 65%, transparent) transparent; }
+
+/* 主題色色票 */
+.swatch { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
+.swatch svg.i { width: 20px; height: 20px; filter: drop-shadow(0 0 2px rgb(0 0 0 / .6)); }
+.swatch[aria-pressed="true"] { outline: 2px solid var(--md-sys-color-on-surface); outline-offset: 2px; }
+.swatch.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }

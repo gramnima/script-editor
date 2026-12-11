@@ -754,7 +754,36 @@ function settingsView() {
   const rules = h('section', { class: 'card' }, h('h3', {}, ROOT.fields.rules.label), h('p', { class: 'hint body-s muted' }, ROOT.fields.rules.hint),
     linesInput('rules', S.doc.rules));
   return [h('div', { class: 'headline-s', style: 'margin-bottom:24px' }, '設定'),
-    h('div', { class: 'settings' }, axes, stanceAxes, places, rules)];
+    h('div', { class: 'settings' }, axes, stanceAxes, places, rules, themeCard())];
+}
+
+// ---------- 主題色 ----------
+// 從種子色用 material-color-utilities 產生整組 MD3 色彩 token；只存在這個瀏覽器（不進 world.json）
+const DEFAULT_SEED = '#D9822B';
+const SEEDS = [['#D9822B', '火把'], ['#B3261E', '紅'], ['#C2185B', '洋紅'], ['#6750A4', '紫'], ['#3F51B5', '靛'], ['#1E88E5', '藍'], ['#00838F', '青'], ['#2E7D32', '綠'], ['#827717', '橄欖'], ['#6D4C41', '棕'], ['#607D8B', '灰藍']];
+const seedNow = () => localStorage.getItem('cast.theme.seed') ?? DEFAULT_SEED;
+async function setTheme(hex) {
+  let st = document.getElementById('theme');
+  if (!hex || hex.toLowerCase() === DEFAULT_SEED.toLowerCase()) {
+    localStorage.removeItem('cast.theme.seed'); localStorage.removeItem('cast.theme.css'); st?.remove();
+  } else {
+    const css = (await import('/web/theme.js')).themeCss(hex);
+    localStorage.setItem('cast.theme.seed', hex); localStorage.setItem('cast.theme.css', css);
+    if (!st) { st = document.createElement('style'); st.id = 'theme'; document.head.append(st); }
+    st.textContent = css;
+  }
+  renderDetail(true);
+}
+function themeCard() {
+  const cur = seedNow().toLowerCase(), custom = !SEEDS.some(([x]) => x.toLowerCase() === cur);
+  return h('section', { class: 'card' }, h('h3', {}, '主題色'), h('p', { class: 'hint body-s muted' }, '選一個種子色，整組 MD3 配色（深色 / 淺色）由它產生。只存在這個瀏覽器。'),
+    h('div', { class: 'row' },
+      SEEDS.map(([hex, name]) => h('button', { class: 'swatch st', style: `background:${hex}`, title: `${name} ${hex}`, 'aria-label': name, 'aria-pressed': String(hex.toLowerCase() === cur), onclick: () => setTheme(hex) },
+        hex.toLowerCase() === cur ? svg('check') : null)),
+      h('label', { class: 'swatch custom st', title: '自訂顏色', style: custom ? `background:${cur}` : null, 'aria-pressed': String(custom) },
+        h('input', { type: 'color', value: cur, 'aria-label': '自訂主題色', onchange: e => setTheme(e.target.value) }), svg('add')),
+      h('span', { class: 'file' }, cur),
+      cur !== DEFAULT_SEED.toLowerCase() ? h('button', { class: 'btn text st', onclick: () => setTheme(null) }, '還原預設') : null));
 }
 
 // ---------- 啟動 ----------

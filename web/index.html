@@ -6,6 +6,10 @@
 <title>cast editor</title>
 <link rel="stylesheet" href="/web/colors.css">
 <link rel="stylesheet" href="/web/md3.css">
+<script>
+  // 使用者選的主題色：先套上次產生好的 CSS，避免載入時閃一下預設色（產生見 app.js setTheme）
+  { const c = localStorage.getItem('cast.theme.css'); if (c) { const s = document.createElement('style'); s.id = 'theme'; s.textContent = c; document.head.append(s); } }
+</script>
 </head>
 <body>
 <header class="bar">
