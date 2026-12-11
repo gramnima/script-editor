@@ -257,8 +257,8 @@ function markErrors() {
 const GROUPS = {
   chars: [
     ['基本', ['code', 'name', 'role', 'place', 'summary']],
-    ['角色卡（給 LLM）', ['persona', 'voice', 'examples', 'goal', 'flaw', 'likes', 'dislikes', 'notes']],
-    ['立場', ['stanceLabel', 'stance']],
+    ['角色卡（給 LLM）', ['persona', 'voice', 'examples']],
+    ['立場', ['stance']],
     ['能力', ['stats', '@radar']],
     ['秘密', ['knows', 'guard']],
     ['關係', ['@rels']],
@@ -570,8 +570,11 @@ function radarOf(n, item) {
         return [s('line', { class: 'spoke', x1: C, y1: C, x2: x, y2: y }),
           s('text', { class: 'ax', x: lx, y: ly, 'text-anchor': Math.abs(lx - C) < 4 ? 'middle' : lx > C ? 'start' : 'end', 'dominant-baseline': 'central' }, a.name)];
       }),
-      keys.map(([k], j) => s('polygon', { class: `s${j}`, points: poly(i => item[k]?.[axes[i].id] ?? 0) },
-        s('title', {}, axes.map(a => `${a.name} ${GRADES[(item[k]?.[a.id] ?? 1) - 1]}`).join('、'))))),
+      [...keys].reverse().map(([k], i) => {
+        const j = keys.length - 1 - i; // 先畫上限，再畫下限，重疊時下限在上層
+        return s('polygon', { class: `s${j}`, points: poly(i => item[k]?.[axes[i].id] ?? 0) },
+          s('title', {}, axes.map(a => `${a.name} ${GRADES[(item[k]?.[a.id] ?? 1) - 1]}`).join('、')));
+      })),
       keys.length > 1 ? h('div', { class: 'legend body-s' }, keys.map(([, f], j) => h('span', {}, h('i', { class: `s${j}`, style: `background:var(--md-sys-color-${j ? 'tertiary' : 'primary'})` }), f.label))) : null);
   };
   draw();
