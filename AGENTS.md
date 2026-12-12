@@ -21,3 +21,11 @@ node bin/cast.js set chars/a/notes "常去 {{place:城市}} 找 {{char:g}}"   # 
 - 寫入失敗會輸出 `{"ok":false,"error":…,"errors":[{path,msg}]}` 並以 exit 1 結束，檔案不會被改動。
 - 路徑用 `/` 分隔，清單項目用 id 定位：`mobs/m1/parts/<id>/actions`。
 - 數字用 `{{id}}` 引用（`numbers` 集合）；改 md 文件裡的數字用 `sync-docs`。
+
+## 工作方式
+
+Work in three stages, and stop for approval after each:
+1. Reference: read every relevant file in full (docs, code, `src/schema.js`). Report facts with file:line, and list what was not read or is unclear. No recommendations yet.
+2. Plan: write plans/<topic>.md: goal, non-goals, options with trade-offs, recommendation, extension check (for each likely future addition, how many places must change; more than one means hardcoded), behaviour that must stay unchanged, risks.
+3. Act: follow the approved plan in small commits. If the plan proves wrong, stop and report.
+Mark facts, judgements and guesses separately. Count and quote with tools, not memory.
