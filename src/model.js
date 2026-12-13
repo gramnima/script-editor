@@ -79,9 +79,17 @@ export function upgrade(doc) {
     }
     c.persona = parts.join('\n');
   }
-  for (const m of doc.mobs ?? []) for (const p of m.parts ?? []) {
-    if (p.hp === undefined) p.hp = '100';
-    else if (typeof p.hp === 'number') p.hp = String(p.hp);
+  const sysDef = defaultFor(ROOT.fields.chars.item.fields.sys, doc);
+  for (const c of doc.chars ?? []) {
+    c.sys = { ...sysDef, ...(isObj(c.sys) ? c.sys : {}) };
+  }
+  for (const m of doc.mobs ?? []) {
+    m.sysMin = { ...sysDef, ...(isObj(m.sysMin) ? m.sysMin : {}) };
+    m.sysMax = { ...sysDef, ...(isObj(m.sysMax) ? m.sysMax : {}) };
+    for (const p of m.parts ?? []) {
+      if (p.hp === undefined) p.hp = '100';
+      else if (typeof p.hp === 'number') p.hp = String(p.hp);
+    }
   }
   for (const r of doc.routes ?? []) {
     if (r.dist === undefined) r.dist = '1';
@@ -137,8 +145,26 @@ export function validate(doc) {
   const err = (path, msg, warn) => errs.push(warn ? { path, msg, warn } : { path, msg });
   walk(ROOT, doc, '', doc, err);
   // 跨欄位規則
-  for (const m of doc.mobs ?? []) for (const k of Object.keys(m.min ?? {}))
-    if (m.max?.[k] !== undefined && m.min[k] > m.max[k]) err(`mobs/${m.id}/min/${k}`, `下限 ${m.min[k]} 大於上限 ${m.max[k]}`);
+  const checkSys = (prefix, s) => {
+    if (!isObj(s)) return;
+    for (const [k, v] of Object.entries(s)) {
+      if (typeof v !== 'number') continue;
+      if ((k === 'max_stamina' || k === 'speed') && !(v > 0)) err(`${prefix}/${k}`, '應大於 0');
+      else if (v < 0) err(`${prefix}/${k}`, '不可小於 0');
+    }
+  };
+  for (const c of doc.chars ?? []) checkSys(`chars/${c.id}/sys`, c.sys);
+  for (const m of doc.mobs ?? []) {
+    for (const k of Object.keys(m.min ?? {}))
+      if (m.max?.[k] !== undefined && m.min[k] > m.max[k]) err(`mobs/${m.id}/min/${k}`, `下限 ${m.min[k]} 大於上限 ${m.max[k]}`);
+    checkSys(`mobs/${m.id}/sysMin`, m.sysMin);
+    checkSys(`mobs/${m.id}/sysMax`, m.sysMax);
+    for (const k of Object.keys(m.sysMin ?? {}))
+      if (m.sysMax?.[k] !== undefined && m.sysMin[k] > m.sysMax[k]) err(`mobs/${m.id}/sysMin/${k}`, `下限 ${m.sysMin[k]} 大於上限 ${m.sysMax[k]}`);
+  }
+  for (const it of doc.items ?? []) {
+    if (typeof it.weight === 'number' && it.weight < 0) err(`items/${it.id}/weight`, '重量不可小於 0');
+  }
   for (const r of doc.routes ?? []) {
     if (r.from === r.to) err(`routes/${r.id}/to`, '起點與終點相同');
     if (typeof r.dist === 'string') {
@@ -227,6 +253,14 @@ export function refsTo(doc, coll, id) {
     });
   }
   for (const rf of refFields(coll)) for (const item of doc[rf.coll] ?? []) {
+    if (rf.sub) {
+      for (const sub of item[rf.sub] ?? []) {
+        const v = sub[rf.field];
+        const hit = rf.kind === 'ref' ? v === id : v?.includes(id);
+        if (hit) out.push({ ...rf, item: item.id, subItem: sub.id, path: `${rf.coll}/${item.id}/${rf.sub}/${sub.id}/${rf.field}` });
+      }
+      continue;
+    }
     const v = item[rf.field];
     const hit = rf.kind === 'ref' ? v === id : rf.kind === 'refs' ? v?.includes(id) : v && id in v;
     if (hit) out.push({ ...rf, item: item.id, path: `${rf.coll}/${item.id}/${rf.field}` });
@@ -236,6 +270,14 @@ export function refsTo(doc, coll, id) {
 
 function renameRefs(doc, coll, from, to) {
   for (const rf of refFields(coll)) for (const item of doc[rf.coll] ?? []) {
+    if (rf.sub) {
+      for (const sub of item[rf.sub] ?? []) {
+        const v = sub[rf.field];
+        if (rf.kind === 'ref' && v === from) sub[rf.field] = to;
+        else if (rf.kind === 'refs') sub[rf.field] = v.map(x => (x === from ? to : x));
+      }
+      continue;
+    }
     const v = item[rf.field];
     if (rf.kind === 'ref' && v === from) item[rf.field] = to;
     else if (rf.kind === 'refs') item[rf.field] = v.map(x => (x === from ? to : x));
@@ -249,6 +291,13 @@ function renameRefs(doc, coll, from, to) {
 function dropRefs(doc, coll, id, item) {
   if (coll in TAG) retag(doc, coll, id, () => plainOf(coll, item));
   for (const rf of refFields(coll)) {
+    if (rf.sub) {
+      for (const owner of doc[rf.coll] ?? []) {
+        if (rf.kind === 'ref') owner[rf.sub] = (owner[rf.sub] ?? []).filter(x => x[rf.field] !== id);
+        else for (const sub of owner[rf.sub] ?? []) sub[rf.field] = (sub[rf.field] ?? []).filter(x => x !== id);
+      }
+      continue;
+    }
     if (rf.kind === 'ref') doc[rf.coll] = doc[rf.coll].filter(x => x[rf.field] !== id);
     else for (const item of doc[rf.coll]) {
       if (rf.kind === 'refs') item[rf.field] = item[rf.field].filter(x => x !== id);

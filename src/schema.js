@@ -24,6 +24,15 @@ const id = (o = {}) => ({ type: 'id', label: 'ID', ...o });
 const obj = (fields, o = {}) => ({ type: 'object', fields, ...o });
 const list = (label, item, o = {}) => ({ type: 'list', label, item, ...o });
 
+const SYS_FIELDS = {
+  max_stamina: num('最大精力', { default: 100 }),
+  speed: num('速度', { default: 10 }),
+  attack: num('攻擊', { default: 10 }),
+  defense: num('防禦', { default: 5 }),
+  lucky: num('幸運', { default: 5 }),
+  knowledge: num('知識', { default: 5 }),
+};
+
 const CHAR = obj({
   id: id(),
   code: text('代號', { hint: '列表頭像用，1～2 字' }),
@@ -36,6 +45,7 @@ const CHAR = obj({
   examples: lines('範例台詞', { hint: '一行一句，對應 mes_example' }),
   stance: stance('立場'),
   stats: stats('能力'),
+  sys: obj(SYS_FIELDS, { label: '系統基礎屬性', prompt: false }),
   knows: refs('知道的秘密', 'secrets'),
   guard: long('守密方式', { hint: '對秘密的態度：何時、對誰、用什麼代價才會說' }),
   devNotes: long('設計備註（不進提示）', { prompt: false }),
@@ -47,7 +57,7 @@ const PART = obj({
   hp: text('HP', { default: '100', hint: '可填數字或變數（例：100、{{id}}）' }),
   core: bool('核心部位', { hint: '摧毀即擊敗' }),
   actions: tags('對應行動'),
-  loot: tags('摧毀後掉落'),
+  loot: refs('戰利品', 'items'),
 }, { title: 'name' });
 
 const MOB = obj({
@@ -62,9 +72,26 @@ const MOB = obj({
   notes: long('備註'),
   min: stats('能力下限'),
   max: stats('能力上限'),
-  behavior: long('行為邏輯', { hint: '邏輯樹：依自身部位、玩家部位、距離決定行動' }),
+  sysMin: obj(SYS_FIELDS, { label: '系統屬性下限', prompt: false }),
+  sysMax: obj(SYS_FIELDS, { label: '系統屬性上限', prompt: false }),
+  behavior: long('行為邏輯', { hint: '無距離邏輯：依自身部位與目標部位決定目標偏好與撤退條件' }),
   parts: list('身體部位', PART),
 }, { title: 'name', subtitle: 'cat' });
+
+const ITEM = obj({
+  id: id(),
+  name: text('名稱'),
+  kind: select('分類', ['素材', '裝備', '消耗']),
+  weight: num('重量', { default: 1 }),
+  slot: select('掛載部位', ['', 'head', 'body', 'mainhand', 'offhand', 'finger', 'legs'], {
+    labels: { '': '不可裝備', head: 'head', body: 'body', mainhand: 'mainhand', offhand: 'offhand', finger: 'finger', legs: 'legs' },
+  }),
+  attack: num('攻擊加成', { default: 0 }),
+  defense: num('防禦加成', { default: 0 }),
+  speed: num('速度加成', { default: 0 }),
+  stamina: num('精力回復', { default: 0 }),
+  note: long('備註'),
+}, { title: 'name', subtitle: 'kind' });
 
 const REL = obj({
   id: id(),
@@ -124,6 +151,7 @@ const STANCE_AXIS = obj({ id: id(), left: text('負向（左）'), right: text('
 export const ROOT = obj({
   chars: list('角色', CHAR, { icon: 'person' }),
   mobs: list('生物', MOB, { icon: 'pets' }),
+  items: list('物品', ITEM, { icon: 'tag', hint: '裝備、消耗品與戰利品；生物部位的 loot 引用這裡' }),
   rels: list('關係', REL, { icon: 'hub' }),
   routes: list('地圖', ROUTE, { icon: 'map', hint: '地點之間的路線與距離' }),
   scenes: list('場景', SCENE, { icon: 'menu_book', hint: '記錄地點、參與人物、事發背景與對話情境；不預寫台詞' }),
@@ -167,7 +195,7 @@ export function defaultFor(n, doc) {
 }
 
 // 哪些欄位引用哪個集合：rename / rm 時用來更新或檢查引用。
-// 回傳 [{coll, field, kind}]，kind: ref | refs | keys
+// 回傳 [{coll, sub?, field, kind}]，kind: ref | refs | keys
 export function refFields(target) {
   const out = [];
   for (const [coll, ln] of Object.entries(ROOT.fields)) {
@@ -175,6 +203,12 @@ export function refFields(target) {
     for (const [field, f] of Object.entries(ln.item.fields)) {
       if ((f.type === 'ref' || f.type === 'refs') && f.to === target) out.push({ coll, field, kind: f.type });
       if ((f.type === 'stats' || f.type === 'stance') && f.keysFrom === target) out.push({ coll, field, kind: 'keys' });
+      if (f.type === 'list' && f.item.type === 'object') {
+        for (const [sf, sfDef] of Object.entries(f.item.fields)) {
+          if ((sfDef.type === 'ref' || sfDef.type === 'refs') && sfDef.to === target)
+            out.push({ coll, sub: field, field: sf, kind: sfDef.type });
+        }
+      }
     }
   }
   return out;

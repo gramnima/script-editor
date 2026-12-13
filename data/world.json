@@ -26,7 +26,15 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "a",
@@ -58,7 +66,15 @@
         "s2"
       ],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "b",
@@ -91,7 +107,15 @@
         "9tmxkrs"
       ],
       "guard": "只承認自己確知的部分; 涉及 F 的安排時會把事實, 命令和個人判斷分開說, 避免順口透露細節.",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "c",
@@ -119,7 +143,15 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "d",
@@ -147,7 +179,15 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "e",
@@ -175,7 +215,15 @@
       },
       "knows": [],
       "guard": "守住客戶交付的機密; 除非獲得同意或牽涉直接危險, 不拿交易內容換取人情.",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "f",
@@ -208,7 +256,15 @@
         "9tmxkrs"
       ],
       "guard": "不輕易承認盒子與遠征安排; 若必須說明, 優先交代眼前能驗證的事實和必要行動, 不用虛構保證安撫人.",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "g",
@@ -240,7 +296,15 @@
         "s3"
       ],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "h",
@@ -271,7 +335,15 @@
         "s3"
       ],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "i",
@@ -299,7 +371,15 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": ""
+      "devNotes": "",
+      "sys": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     }
   ],
   "mobs": [
@@ -340,8 +420,8 @@
             "撞擊"
           ],
           "loot": [
-            "獸肉",
-            "皮毛"
+            "beast_meat",
+            "fur"
           ],
           "hp": "100"
         },
@@ -353,7 +433,7 @@
             "撕咬"
           ],
           "loot": [
-            "牙齒"
+            "fang"
           ],
           "hp": "100"
         },
@@ -366,11 +446,27 @@
             "撲擊"
           ],
           "loot": [
-            "獸筋"
+            "sinew"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "m3",
@@ -409,8 +505,8 @@
             "近身搏鬥"
           ],
           "loot": [
-            "衣物",
-            "隨身物"
+            "clothes",
+            "belongings"
           ],
           "hp": "100"
         },
@@ -423,7 +519,7 @@
             "威嚇"
           ],
           "loot": [
-            "武器"
+            "weapon"
           ],
           "hp": "100"
         },
@@ -436,11 +532,27 @@
             "撤退"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "m4",
@@ -479,8 +591,8 @@
             "閃避"
           ],
           "loot": [
-            "獸肉",
-            "皮革"
+            "beast_meat",
+            "leather"
           ],
           "hp": "100"
         },
@@ -493,7 +605,7 @@
             "防衛"
           ],
           "loot": [
-            "鹿角"
+            "antler"
           ],
           "hp": "100"
         },
@@ -505,11 +617,27 @@
             "奔逃"
           ],
           "loot": [
-            "獸筋"
+            "sinew"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "m5",
@@ -548,7 +676,7 @@
             "呼援"
           ],
           "loot": [
-            "制服"
+            "uniform"
           ],
           "hp": "100"
         },
@@ -561,7 +689,7 @@
             "推擠"
           ],
           "loot": [
-            "盾牌"
+            "shield"
           ],
           "hp": "100"
         },
@@ -574,7 +702,7 @@
             "繳械"
           ],
           "loot": [
-            "武器"
+            "weapon"
           ],
           "hp": "100"
         },
@@ -587,11 +715,27 @@
             "撤退"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "m6",
@@ -630,8 +774,8 @@
             "護住同行者"
           ],
           "loot": [
-            "衣物",
-            "隨身行李"
+            "clothes",
+            "luggage"
           ],
           "hp": "100"
         },
@@ -644,7 +788,7 @@
             "搬運"
           ],
           "loot": [
-            "包裹"
+            "parcel"
           ],
           "hp": "100"
         },
@@ -656,11 +800,27 @@
             "奔逃"
           ],
           "loot": [
-            "鞋子"
+            "shoes"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "m7",
@@ -699,7 +859,7 @@
             "撤退"
           ],
           "loot": [
-            "衣物"
+            "clothes"
           ],
           "hp": "100"
         },
@@ -712,8 +872,8 @@
             "持工具自衛"
           ],
           "loot": [
-            "工具",
-            "貨物"
+            "tool",
+            "cargo"
           ],
           "hp": "100"
         },
@@ -725,11 +885,27 @@
             "撤離"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "6beedkv",
@@ -768,8 +944,8 @@
             "逃跑"
           ],
           "loot": [
-            "獸肉",
-            "皮毛"
+            "beast_meat",
+            "fur"
           ],
           "hp": "100"
         },
@@ -781,7 +957,7 @@
             "撕咬"
           ],
           "loot": [
-            "牙齒"
+            "fang"
           ],
           "hp": "100"
         },
@@ -794,11 +970,27 @@
             "逃竄"
           ],
           "loot": [
-            "獸筋"
+            "sinew"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "1pmuotu",
@@ -837,7 +1029,7 @@
             "撤退"
           ],
           "loot": [
-            "衣物"
+            "clothes"
           ],
           "hp": "100"
         },
@@ -850,7 +1042,7 @@
             "使用道具"
           ],
           "loot": [
-            "道具"
+            "gadget"
           ],
           "hp": "100"
         },
@@ -862,11 +1054,27 @@
             "迅速撤離"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "wrag9de",
@@ -905,8 +1113,8 @@
             "逃跑"
           ],
           "loot": [
-            "獸皮",
-            "零碎物"
+            "hide",
+            "scraps"
           ],
           "hp": "100"
         },
@@ -919,7 +1127,7 @@
             "揮擊"
           ],
           "loot": [
-            "簡陋武器"
+            "crude_weapon"
           ],
           "hp": "100"
         },
@@ -932,11 +1140,27 @@
             "逃竄"
           ],
           "loot": [
-            "獸筋"
+            "sinew"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "t6hts11",
@@ -975,8 +1199,8 @@
             "撤退"
           ],
           "loot": [
-            "衣物",
-            "隨身物"
+            "clothes",
+            "belongings"
           ],
           "hp": "100"
         },
@@ -989,7 +1213,7 @@
             "持工具"
           ],
           "loot": [
-            "工具"
+            "tool"
           ],
           "hp": "100"
         },
@@ -1001,11 +1225,27 @@
             "逃離"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "mk1fafi",
@@ -1044,7 +1284,7 @@
             "抓撓"
           ],
           "loot": [
-            "獸肉"
+            "beast_meat"
           ],
           "hp": "100"
         },
@@ -1057,7 +1297,7 @@
             "俯衝"
           ],
           "loot": [
-            "翼膜"
+            "wing_membrane"
           ],
           "hp": "100"
         },
@@ -1070,11 +1310,27 @@
             "抓傷"
           ],
           "loot": [
-            "爪"
+            "claw"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "jlw4hx8",
@@ -1113,8 +1369,8 @@
             "拱擊"
           ],
           "loot": [
-            "獸肉",
-            "皮革"
+            "beast_meat",
+            "leather"
           ],
           "hp": "100"
         },
@@ -1127,7 +1383,7 @@
             "防衛"
           ],
           "loot": [
-            "獠牙"
+            "tusk"
           ],
           "hp": "100"
         },
@@ -1140,11 +1396,27 @@
             "逃跑"
           ],
           "loot": [
-            "獸筋"
+            "sinew"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "i99xx84",
@@ -1183,7 +1455,7 @@
             "撲向光源"
           ],
           "loot": [
-            "翅粉"
+            "wing_dust"
           ],
           "hp": "100"
         },
@@ -1196,11 +1468,27 @@
             "撞擊燈具"
           ],
           "loot": [
-            "翅粉"
+            "wing_dust"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "juex74m",
@@ -1239,8 +1527,8 @@
             "制伏"
           ],
           "loot": [
-            "盾牌",
-            "武器"
+            "shield",
+            "weapon"
           ],
           "hp": "100"
         },
@@ -1253,7 +1541,7 @@
             "撤離"
           ],
           "loot": [
-            "糧袋"
+            "grain_sack"
           ],
           "hp": "100"
         },
@@ -1266,12 +1554,28 @@
             "運送"
           ],
           "loot": [
-            "木材",
-            "糧食"
+            "wood",
+            "rations"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     },
     {
       "id": "c81htkf",
@@ -1310,7 +1614,7 @@
             "撤退"
           ],
           "loot": [
-            "衣物"
+            "clothes"
           ],
           "hp": "100"
         },
@@ -1323,7 +1627,7 @@
             "持工具格擋"
           ],
           "loot": [
-            "採集工具"
+            "foraging_tool"
           ],
           "hp": "100"
         },
@@ -1336,11 +1640,27 @@
             "逃離"
           ],
           "loot": [
-            "靴子"
+            "boots"
           ],
           "hp": "100"
         }
-      ]
+      ],
+      "sysMin": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      },
+      "sysMax": {
+        "max_stamina": 100,
+        "speed": 10,
+        "attack": 10,
+        "defense": 5,
+        "lucky": 5,
+        "knowledge": 5
+      }
     }
   ],
   "rels": [
@@ -1713,5 +2033,355 @@
       "note": ""
     }
   ],
-  "scenes": []
+  "scenes": [],
+  "items": [
+    {
+      "id": "beast_meat",
+      "name": "獸肉",
+      "kind": "消耗",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 20,
+      "note": ""
+    },
+    {
+      "id": "fur",
+      "name": "皮毛",
+      "kind": "素材",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "fang",
+      "name": "牙齒",
+      "kind": "素材",
+      "weight": 0.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "sinew",
+      "name": "獸筋",
+      "kind": "素材",
+      "weight": 0.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "clothes",
+      "name": "衣物",
+      "kind": "裝備",
+      "weight": 2,
+      "slot": "body",
+      "attack": 0,
+      "defense": 1,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "belongings",
+      "name": "隨身物",
+      "kind": "素材",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "weapon",
+      "name": "武器",
+      "kind": "裝備",
+      "weight": 3,
+      "slot": "mainhand",
+      "attack": 5,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "boots",
+      "name": "靴子",
+      "kind": "裝備",
+      "weight": 2,
+      "slot": "legs",
+      "attack": 0,
+      "defense": 1,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "leather",
+      "name": "皮革",
+      "kind": "素材",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "antler",
+      "name": "鹿角",
+      "kind": "素材",
+      "weight": 1.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "uniform",
+      "name": "制服",
+      "kind": "裝備",
+      "weight": 3,
+      "slot": "body",
+      "attack": 0,
+      "defense": 3,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "shield",
+      "name": "盾牌",
+      "kind": "裝備",
+      "weight": 4,
+      "slot": "offhand",
+      "attack": 0,
+      "defense": 4,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "luggage",
+      "name": "隨身行李",
+      "kind": "素材",
+      "weight": 3,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "parcel",
+      "name": "包裹",
+      "kind": "素材",
+      "weight": 2,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "shoes",
+      "name": "鞋子",
+      "kind": "裝備",
+      "weight": 1.5,
+      "slot": "legs",
+      "attack": 0,
+      "defense": 1,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "tool",
+      "name": "工具",
+      "kind": "素材",
+      "weight": 2,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "cargo",
+      "name": "貨物",
+      "kind": "素材",
+      "weight": 4,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "gadget",
+      "name": "道具",
+      "kind": "素材",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "hide",
+      "name": "獸皮",
+      "kind": "素材",
+      "weight": 1.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "scraps",
+      "name": "零碎物",
+      "kind": "素材",
+      "weight": 0.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "crude_weapon",
+      "name": "簡陋武器",
+      "kind": "裝備",
+      "weight": 2,
+      "slot": "mainhand",
+      "attack": 2,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "wing_membrane",
+      "name": "翼膜",
+      "kind": "素材",
+      "weight": 0.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "claw",
+      "name": "爪",
+      "kind": "素材",
+      "weight": 0.5,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "tusk",
+      "name": "獠牙",
+      "kind": "素材",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "wing_dust",
+      "name": "翅粉",
+      "kind": "素材",
+      "weight": 0.2,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "grain_sack",
+      "name": "糧袋",
+      "kind": "消耗",
+      "weight": 3,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 40,
+      "note": ""
+    },
+    {
+      "id": "wood",
+      "name": "木材",
+      "kind": "素材",
+      "weight": 3,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    },
+    {
+      "id": "rations",
+      "name": "糧食",
+      "kind": "消耗",
+      "weight": 1,
+      "slot": "",
+      "attack": 0,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 25,
+      "note": ""
+    },
+    {
+      "id": "foraging_tool",
+      "name": "採集工具",
+      "kind": "裝備",
+      "weight": 2,
+      "slot": "mainhand",
+      "attack": 1,
+      "defense": 0,
+      "speed": 0,
+      "stamina": 0,
+      "note": ""
+    }
+  ]
 }

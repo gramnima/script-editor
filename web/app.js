@@ -127,6 +127,7 @@ function subOf(coll, x) {
     case 'secrets': return x.text;
     case 'numbers': return `{{${x.id}}} = ${x.value} ${x.unit}`;
     case 'chars': return `${x.role} · ${x.place}`;
+    case 'items': return `${x.kind} · 重量 ${x.weight}${x.slot ? ` · ${x.slot}` : ''}`;
     case 'scenes': return `${x.place} · ${x.people.map(charName).join('、') || '尚未選人物'}`;
     default: { const s = ROOT.fields[coll].item.subtitle; return s ? x[s] : ''; }
   }
@@ -261,6 +262,7 @@ const GROUPS = {
     ['角色卡（給 LLM）', ['persona', 'voice', 'examples']],
     ['立場', ['stance']],
     ['能力', ['stats', '@radar']],
+    ['系統基礎屬性', ['sys']],
     ['秘密', ['knows', 'guard']],
     ['關係', ['@rels']],
     ['設計備註', ['devNotes']],
@@ -268,10 +270,11 @@ const GROUPS = {
   mobs: [
     ['基本', ['name', 'cat', 'region', 'time', 'rarity', 'group', 'summary', 'notes']],
     ['能力範圍', ['@range', '@radar']],
+    ['系統屬性範圍', ['sysMin', 'sysMax']],
     ['戰鬥', ['behavior', 'parts']],
   ],
 };
-const WIDE = new Set(['longtext', 'tags', 'lines', 'refs', 'stats', 'stance', 'list']);
+const WIDE = new Set(['longtext', 'tags', 'lines', 'refs', 'stats', 'stance', 'list', 'object']);
 
 // 最右側欄：預覽與不需要盯著看的東西（寬視窗才有）
 // 邊類頁面：圖（沒選目標時也有）
@@ -431,10 +434,14 @@ function field(n, path, value) {
     case 'lines': return wrap(n, path, linesInput(path, value), 'wide');
     case 'refs': return wrap(n, path, h('div', { class: 'chips' }, S.doc[n.to].map(t => {
       const on = value.includes(t.id);
-      return h('button', { type: 'button', class: 'chip filter st', 'aria-pressed': String(on), title: t.text ?? '',
+      return h('button', { type: 'button', class: 'chip filter st', 'aria-pressed': String(on), title: t.text ?? t.note ?? '',
         onclick: e => { e.preventDefault(); save(path, on ? value.filter(x => x !== t.id) : [...value, t.id], 0); renderDetail(true); } },
       on ? svg('check') : null, titleOf(n.to, t));
     })), 'wide');
+    case 'object':
+      return h('div', { class: 'tf wide', 'data-path': path },
+        n.label ? h('span', { class: 'lab' }, n.label) : null,
+        h('div', { class: 'grid' }, Object.entries(n.fields).map(([k, f]) => field(f, `${path}/${k}`, value?.[k]))));
     case 'stats': return wrap(n, path, slidersStats(n, path, value), 'wide');
     case 'stance': return wrap(n, path, slidersStance(n, path, value), 'wide');
     case 'list': return wrap(n, path, subList(n, path, value), 'wide');
