@@ -1,8 +1,8 @@
 // 唯一的資料定義。CLI 驗證、網頁表單、`cast schema` 都從這裡讀。
 // 純 JS，不依賴 Node，瀏覽器直接 import。
 
-export const GRADES = ['E-','E','E+','D-','D','D+','C-','C','C+','B-','B','B+','A-','A','A+','S-','S','S+'];
-export const STAT_MIN = 1, STAT_MAX = 18, STAT_DEFAULT = 8;
+export const GRADES = ['F','E-','E','E+','D-','D','D+','C-','C','C+','B-','B','B+','A-','A','A+','S-','S','S+'];
+export const STAT_MIN = 0, STAT_MAX = 18, STAT_DEFAULT = 8;
 export const STANCE_MIN = -5, STANCE_MAX = 5;
 export const ID_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -44,6 +44,7 @@ const CHAR = obj({
 const PART = obj({
   id: id(),
   name: text('部位'),
+  hp: text('HP', { default: '100', hint: '可填數字或變數（例：100、{{id}}）' }),
   core: bool('核心部位', { hint: '摧毀即擊敗' }),
   actions: tags('對應行動'),
   loot: tags('摧毀後掉落'),
@@ -154,14 +155,14 @@ export function defaultFor(n, doc) {
   switch (n.type) {
     case 'object': return Object.fromEntries(Object.entries(n.fields).map(([k, f]) => [k, defaultFor(f, doc)]));
     case 'list': case 'tags': case 'lines': case 'refs': return [];
-    case 'int': return n.min ?? 0;
-    case 'number': return 0;
+    case 'int': return n.default ?? n.min ?? 0;
+    case 'number': return n.default ?? 0;
     case 'bool': return false;
     case 'select': return n.options[0];
     case 'ref': { const x = doc?.[n.to]?.[0]; return (x && typeof x === 'object' ? x.id : x) ?? ''; }
     case 'stats': return Object.fromEntries((doc?.[n.keysFrom] ?? []).map(a => [a.id, STAT_DEFAULT]));
     case 'stance': return Object.fromEntries((doc?.[n.keysFrom] ?? []).map(a => [a.id, 0]));
-    default: return '';
+    default: return n.default ?? '';
   }
 }
 

@@ -4,7 +4,7 @@
 import { GRADES } from './schema.js';
 import { mapTags, idsOf, plainOf } from './model.js';
 
-const grade = v => GRADES[v - 1] ?? String(v);
+const grade = v => GRADES[v] ?? String(v);
 
 // {{id}} → 數字的值，{{place:名稱}} → 地點名，{{char:id}} → 角色名；未定義的引用原樣保留並記入 missing
 export function expandRefs(doc, s, missing = new Set()) {
@@ -79,7 +79,7 @@ export function buildPrompt(doc, charId, { context = '', sceneId = '' } = {}) {
     c.summary && `概要：${c.summary}`,
     c.persona && `個性：${c.persona}`,
     `立場傾向：${stanceText(doc, c.stance)}`,
-    `能力（E- 最低 … C 普通 … S+ 超凡）：${doc.axes.map(a => `${a.name} ${grade(c.stats[a.id])}`).join('、')}；平均約 ${grade(Math.round(avg))}`,
+    `能力（F 最低 … C 普通 … S+ 超凡）：${doc.axes.map(a => `${a.name} ${grade(c.stats[a.id])}`).join('、')}；平均約 ${grade(Math.round(avg))}`,
   ]);
 
   add('說話方式', [

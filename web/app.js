@@ -482,11 +482,11 @@ function linesInput(path, value) {
 function slidersStats(n, path, value) {
   return h('div', { class: 'sliders' }, S.doc[n.keysFrom].flatMap(a => {
     const p = `${path}/${a.id}`;
-    const val = h('span', { class: 'val' }, GRADES[value[a.id] - 1] ?? '?');
+    const val = h('span', { class: 'val' }, GRADES[value[a.id]] ?? '?');
     return [
       h('span', {}, a.name, a.noAvg ? h('span', { class: 'body-s muted' }, '（不計平均）') : null),
       h('input', { type: 'range', min: n.min, max: n.max, step: 1, value: value[a.id] ?? n.min, 'data-path': p, 'aria-label': a.name,
-        oninput: e => { val.textContent = GRADES[e.target.value - 1]; try { apply(S.doc, { op: 'set', path: p, value: +e.target.value }); } catch {} radarRefresh?.(); },
+        oninput: e => { val.textContent = GRADES[+e.target.value]; try { apply(S.doc, { op: 'set', path: p, value: +e.target.value }); } catch {} radarRefresh?.(); },
         onchange: e => save(p, +e.target.value, 0) }),
       val,
     ];
@@ -495,7 +495,7 @@ function slidersStats(n, path, value) {
 // 生物：同一條軌道上兩個把手 = 下限 / 上限
 function rangeSliders(n, base, item) {
   const { min: lo, max: hi } = n.item.fields;
-  const fmt = (a, b) => `${GRADES[a - 1] ?? '?'} ～ ${GRADES[b - 1] ?? '?'}`;
+  const fmt = (a, b) => `${GRADES[a] ?? '?'} ～ ${GRADES[b] ?? '?'}`;
   return h('div', { class: 'tf wide', 'data-path': `${base}/min` }, h('span', { class: 'lab' }, `${lo.label} ～ ${hi.label}`),
     h('div', { class: 'sliders' }, S.doc[lo.keysFrom].flatMap(a => {
       const pl = `${base}/min/${a.id}`, ph = `${base}/max/${a.id}`;
@@ -557,24 +557,24 @@ let radarRefresh = null;
 function radarOf(n, item) {
   const keys = Object.entries(n.item.fields).filter(([, f]) => f.type === 'stats');
   const box = h('div', { class: 'radar' });
-  const W = 300, C = W / 2, R = 100, MAX = keys[0]?.[1].max ?? 18;
+  const W = 340, H = 300, C = W / 2, CY = H / 2, R = 100, MIN = keys[0]?.[1].min ?? 0, MAX = keys[0]?.[1].max ?? 18;
   const draw = () => {
     const axes = S.doc.axes;
     if (axes.length < 3) return box.replaceChildren(h('p', { class: 'body-s muted' }, '能力軸少於 3 條，無法畫雷達圖'));
-    const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / axes.length, r = v / MAX * R; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+    const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / axes.length, r = (v - MIN) / (MAX - MIN) * R; return [C + r * Math.cos(a), CY + r * Math.sin(a)]; };
     const poly = v => axes.map((_, i) => pt(i, v(i)).map(x => x.toFixed(1)).join(',')).join(' ');
-    box.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': '能力雷達圖' },
+    box.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '能力雷達圖' },
       [3, 6, 9, 12, 15, 18].map((v, k) => [s('polygon', { class: 'ring', points: poly(() => v) }),
-        s('text', { class: 'gr', x: C + 3, y: C - v / MAX * R - 2 }, 'EDCBAS'[k])]),
+        s('text', { class: 'gr', x: C + 3, y: CY - (v - MIN) / (MAX - MIN) * R - 2 }, 'EDCBAS'[k])]),
       axes.map((a, i) => {
-        const [x, y] = pt(i, MAX), [lx, ly] = pt(i, MAX * 1.2);
-        return [s('line', { class: 'spoke', x1: C, y1: C, x2: x, y2: y }),
+        const [x, y] = pt(i, MAX), [lx, ly] = pt(i, MAX + (MAX - MIN) * 0.2);
+        return [s('line', { class: 'spoke', x1: C, y1: CY, x2: x, y2: y }),
           s('text', { class: 'ax', x: lx, y: ly, 'text-anchor': Math.abs(lx - C) < 4 ? 'middle' : lx > C ? 'start' : 'end', 'dominant-baseline': 'central' }, a.name)];
       }),
       [...keys].reverse().map(([k], i) => {
         const j = keys.length - 1 - i; // 先畫上限，再畫下限，重疊時下限在上層
-        return s('polygon', { class: `s${j}`, points: poly(i => item[k]?.[axes[i].id] ?? 0) },
-          s('title', {}, axes.map(a => `${a.name} ${GRADES[(item[k]?.[a.id] ?? 1) - 1]}`).join('、')));
+        return s('polygon', { class: `s${j}`, points: poly(i => item[k]?.[axes[i].id] ?? MIN) },
+          s('title', {}, axes.map(a => `${a.name} ${GRADES[item[k]?.[a.id] ?? MIN]}`).join('、')));
       })),
       keys.length > 1 ? h('div', { class: 'legend body-s' }, keys.map(([, f], j) => h('span', {}, h('i', { class: `s${j}`, style: `background:var(--md-sys-color-${j ? 'tertiary' : 'primary'})` }), f.label))) : null);
   };

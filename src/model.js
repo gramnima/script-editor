@@ -79,6 +79,10 @@ export function upgrade(doc) {
     }
     c.persona = parts.join('\n');
   }
+  for (const m of doc.mobs ?? []) for (const p of m.parts ?? []) {
+    if (p.hp === undefined) p.hp = '100';
+    else if (typeof p.hp === 'number') p.hp = String(p.hp);
+  }
   return doc;
 }
 
