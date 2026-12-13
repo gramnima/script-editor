@@ -88,12 +88,12 @@ const SECRET = obj({
   text: long('內容'),
 }, { title: 'title' });
 
-// 地圖：地點是節點，路線是無向邊，距離用來算最短路徑
+// 地圖：地點是節點，路線是有向邊（from → to），距離用來算最短路徑
 const ROUTE = obj({
   id: id(),
   from: ref('起點', 'places'),
   to: ref('終點', 'places'),
-  dist: num('距離', { hint: '大於 0；單位自訂，整份地圖一致即可' }),
+  dist: text('距離', { default: '1', hint: '大於 0；可填數字或變數（例：1、{{id}}）' }),
   note: long('備註', { hint: '路況、交通方式等' }),
 });
 

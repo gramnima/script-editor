@@ -1,7 +1,7 @@
 // 網頁編輯器。表單全部由 schema 產生；寫入一律送 op 給 server（與 CLI 同一條路），
 // server 寫檔後經 SSE 推回，所以 agent 用 CLI 改的東西會即時出現在這裡。
 import { ROOT, GRADES } from '/src/schema.js';
-import { apply, validate, refsTo, get, idsOf, shortestPath, tagOf } from '/src/model.js';
+import { apply, validate, refsTo, get, idsOf, shortestPath, resolveNumber, tagOf } from '/src/model.js';
 import { buildPrompt, loreHit, expandRefs } from '/src/prompt.js';
 import { ICONS } from '/web/icons.js';
 
@@ -115,7 +115,7 @@ function navEdge(coll, e, target = S.view === coll ? S.sel : null) {
 const charName = id => S.doc.chars.find(c => c.id === id)?.name ?? id;
 function titleOf(coll, x) {
   if (coll === 'rels') return `${charName(x.from)} ${x.dir === 'two' ? '⇄' : '→'} ${charName(x.to)}`;
-  if (coll === 'routes') return `${x.from} — ${x.to}`;
+  if (coll === 'routes') return `${x.from} → ${x.to}`;
   const t = ROOT.fields[coll].item.title;
   return (t && x[t]) || x.id;
 }
@@ -214,7 +214,7 @@ async function addEdge(coll) {
   if (!ids.includes(from)) return snack(`先從左側選一個${ROOT.fields[T].label}`);
   const to = ids.find(x => x !== from);
   if (to === undefined) return snack(`至少要有兩個${ROOT.fields[T].label}`);
-  const r = await structural({ op: 'add', path: coll, value: coll === 'rels' ? { from, to, dir: 'two' } : { from, to, dist: 1 } });
+  const r = await structural({ op: 'add', path: coll, value: coll === 'rels' ? { from, to, dir: 'two' } : { from, to, dist: '1' } });
   if (r) nav(coll, `${from}/${r.id}`);
 }
 
@@ -676,7 +676,7 @@ function relGraph(selId, opt = {}) {
     onOpen: id => nav('chars', id) });
 }
 
-// 地圖：地點 = 節點，路線 = 無向邊（標距離）。點地點 = 選為目標；最短路徑起點預設為目標
+// 地圖：地點 = 節點，路線 = 有向邊（from → to，標距離）。點地點 = 選為目標；最短路徑起點預設為目標
 const trip = () => ({ from: S.trip.from ?? (idsOf(S.doc, 'places').includes(S.sel) ? S.sel : null), to: S.trip.to });
 const tripPath = () => { const { from, to } = trip(); return from && to && from !== to ? shortestPath(S.doc, from, to) : null; };
 function mapGraph() {
@@ -685,8 +685,13 @@ function mapGraph() {
   return graphCard({ posKey: 'cast.mapgraph.pos', title: '地圖', hint: '點地點編輯它的路線 · 拖曳調整位置 · 點線開啟該路線 · 雙擊地點改名',
     nodes: S.doc.places.map(p => ({ id: p.id, code: p.id.slice(0, 2), name: p.id, hl: stops.has(p.id) || (sel && (sel.from === p.id || sel.to === p.id)),
       tip: `${p.id}${p.description ? `\n${p.description}` : ''}\n點選編輯說明與路線，拖曳移動，雙擊改名` })),
-    edges: S.doc.routes.map(r => ({ id: r.id, from: r.from, to: r.to, dir: null, sel: path ? onPath.has(r.id) : r.id === S.edge, label: String(r.dist),
-      tip: `${titleOf('routes', r)}：${r.dist}${r.note ? `\n${r.note}` : ''}`, onclick: () => navEdge('routes', r) })),
+    edges: S.doc.routes.map(r => {
+      const w = resolveNumber(S.doc, r.dist);
+      const raw = String(r.dist ?? '').trim();
+      const lab = w !== null && String(w) !== raw ? String(w) : raw;
+      return { id: r.id, from: r.from, to: r.to, dir: 'one', sel: path ? onPath.has(r.id) : r.id === S.edge, label: lab,
+        tip: `${titleOf('routes', r)}：${raw}${w !== null && String(w) !== raw ? `（= ${w}）` : ''}${r.note ? `\n${r.note}` : ''}`, onclick: () => navEdge('routes', r) };
+    }),
     onPick: id => nav('routes', id), onOpen: renamePlace });
 }
 function tripCard() {
@@ -702,8 +707,11 @@ function tripCard() {
       : !path ? h('p', { class: 'body-s', style: 'color:var(--md-sys-color-error)' }, `${from} 到 ${to} 沒有路線相連`)
       : h('div', { class: 'stack' },
         h('div', { class: 'title-m' }, `總距離 ${+path.dist.toFixed(6)}`),
-        path.routes.map((id, i) => h('button', { class: 'rel-row st', onclick: () => navEdge('routes', route(id)) },
-          h('span', {}, `${path.places[i]} → ${path.places[i + 1]}`), h('span', { class: 'body-s muted' }, String(route(id).dist)))),
+        path.routes.map((id, i) => {
+          const r = route(id), w = resolveNumber(S.doc, r.dist), raw = String(r.dist ?? '').trim();
+          return h('button', { class: 'rel-row st', onclick: () => navEdge('routes', r) },
+            h('span', {}, `${path.places[i]} → ${path.places[i + 1]}`), h('span', { class: 'body-s muted' }, w !== null && String(w) !== raw ? `${w} (${raw})` : raw));
+        }),
         h('code', { class: 'cmd' }, `cast path ${from} ${to}`)),
     S.trip.from || S.trip.to ? h('button', { class: 'btn text st', onclick: () => { S.trip = { from: null, to: null }; renderDetail(true); } }, '清除') : null);
 }
@@ -976,6 +984,20 @@ function themeCard() {
 // ---------- 啟動 ----------
 function render(force = false) { renderRail(); renderList(); renderDetail(force); }
 
+$('#export').onclick = exportWorld;
+async function exportWorld() {
+  const r = await fetch('/api/export');
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({ error: '匯出失敗' }));
+    return snack([j.error, ...(j.errors ?? []).slice(0, 4).map(e => `${e.path}：${e.msg}`)].join('\n'));
+  }
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: 'world_data.js' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  snack('已匯出 world_data.js');
+}
 $('#undo').append(svg('undo'));
 $('#undo').onclick = undo;
 async function undo() {

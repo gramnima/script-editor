@@ -6,6 +6,7 @@ import { read, commit, undo } from '../src/store.js';
 import { get, validate, refsTo, splitPath, shortestPath, OpError, idsOf } from '../src/model.js';
 import { ROOT, describe, schemaAt } from '../src/schema.js';
 import { buildPrompt, syncNumbers } from '../src/prompt.js';
+import { exportWorldModule } from '../src/export.js';
 import { serve } from '../src/server.js';
 
 const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FILE 或 ./data/world.json
@@ -32,6 +33,7 @@ const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FIL
   --force                      略過驗證（寫入仍會快照）
 
 其他
+  export [--out 路徑] [--force] 匯出為含 GENERATED - DO NOT EDIT 檔頭的 ES module
   sync-docs <md檔...>          把 <!--n:id-->值<!--/n--> 更新成 numbers 的值
   serve [--port 4170] [--host 127.0.0.1]   開網頁編輯器`;
 
@@ -41,7 +43,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (!a.startsWith('--')) { args.push(a); continue; }
   const k = a.slice(2);
-  if (['file', 'context', 'scene', 'port', 'host'].includes(k)) flags[k] = argv[++i];
+  if (['file', 'context', 'scene', 'port', 'host', 'out'].includes(k)) flags[k] = argv[++i];
   else flags[k] = true;
 }
 const file = path.resolve(flags.file ?? process.env.CAST_FILE ?? 'data/world.json');
@@ -98,6 +100,23 @@ try {
     case 'mv': need(2, 'mv <集合>/<id> <新id>'); write({ op: 'mv', path: args[0], to: args[1] }); break;
     case 'reorder': need(2, 'reorder <路徑> <index>'); write({ op: 'reorder', path: args[0], to: +args[1] }); break;
     case 'undo': out({ ok: true, ...undo(file) }); break;
+    case 'export': {
+      const { doc } = read(file);
+      const errs = validate(doc).filter(e => !e.warn);
+      if (errs.length && !flags.force) fail('驗證失敗，無法匯出（加 --force 略過）', errs);
+      const code = exportWorldModule(doc);
+      if (flags.out) {
+        const dest = path.resolve(flags.out);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        const tmp = `${dest}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, code);
+        fs.renameSync(tmp, dest);
+        out({ ok: true, out: dest });
+      } else {
+        process.stdout.write(code);
+      }
+      break;
+    }
     case 'sync-docs': {
       need(1, 'sync-docs <md檔...>');
       const { doc } = read(file);

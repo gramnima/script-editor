@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { read, commit, undo } from './store.js';
-import { OpError } from './model.js';
+import { OpError, validate } from './model.js';
+import { exportWorldModule } from './export.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -54,6 +55,17 @@ export function serve(file, { port = 4170, host = '127.0.0.1' } = {}) {
         return json(res, 200, { rev: r.rev, path: r.path, id: r.id, errors: r.errors });
       }
       if (url.pathname === '/api/undo' && req.method === 'POST') return json(res, 200, undo(file));
+      if (url.pathname === '/api/export' && req.method === 'GET') {
+        const { doc } = read(file);
+        const errs = validate(doc).filter(e => !e.warn);
+        if (errs.length) return json(res, 422, { error: '驗證失敗，無法匯出', errors: errs });
+        res.writeHead(200, {
+          'content-type': 'text/javascript; charset=utf-8',
+          'content-disposition': 'attachment; filename="world_data.js"',
+          'cache-control': 'no-cache',
+        });
+        return res.end(exportWorldModule(doc));
+      }
 
       const rel = STATIC[url.pathname] ?? url.pathname.slice(1);
       if (!/^(web|src)\/[\w.-]+\.(html|js|css|svg)$/.test(rel) || rel === 'src/server.js' || rel === 'src/store.js')

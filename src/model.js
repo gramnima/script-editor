@@ -83,10 +83,32 @@ export function upgrade(doc) {
     if (p.hp === undefined) p.hp = '100';
     else if (typeof p.hp === 'number') p.hp = String(p.hp);
   }
+  for (const r of doc.routes ?? []) {
+    if (r.dist === undefined) r.dist = '1';
+    else if (typeof r.dist === 'number') r.dist = String(r.dist);
+  }
   return doc;
 }
 
-// 地圖最短路徑（Dijkstra，路線視為雙向）。到不了回傳 null
+// 解析可含 {{id}} 數字變數的字串為有限數字；失敗回傳 null
+export function resolveNumber(doc, raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  let invalid = false;
+  const expanded = mapTags(s, (coll, id) => {
+    if (coll !== 'numbers') { invalid = true; return ''; }
+    const item = (doc.numbers ?? []).find(n => n.id === id);
+    if (!item) { invalid = true; return ''; }
+    return String(item.value);
+  });
+  if (invalid || /\{\{|\}\}/.test(expanded)) return null;
+  const n = Number(expanded);
+  return Number.isFinite(n) ? n : null;
+}
+
+// 地圖最短路徑（Dijkstra，路線為有向邊 from → to）。到不了回傳 null
 export function shortestPath(doc, from, to) {
   const dist = new Map([[from, 0]]), prev = new Map(), done = new Set();
   for (;;) {
@@ -96,14 +118,15 @@ export function shortestPath(doc, from, to) {
     if (u === to) break;
     done.add(u);
     for (const r of doc.routes ?? []) {
-      const v = r.from === u ? r.to : r.to === u ? r.from : null;
-      if (v === null || done.has(v)) continue;
-      const nd = dist.get(u) + r.dist;
-      if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); prev.set(v, r); }
+      if (r.from !== u || done.has(r.to)) continue;
+      const w = resolveNumber(doc, r.dist);
+      if (w === null || !(w > 0)) continue;
+      const nd = dist.get(u) + w;
+      if (!dist.has(r.to) || nd < dist.get(r.to)) { dist.set(r.to, nd); prev.set(r.to, r); }
     }
   }
   const places = [to], routes = [];
-  for (let x = to; x !== from;) { const r = prev.get(x); routes.unshift(r.id); x = r.from === x ? r.to : r.from; places.unshift(x); }
+  for (let x = to; x !== from;) { const r = prev.get(x); routes.unshift(r.id); x = r.from; places.unshift(x); }
   return { dist: dist.get(to), places, routes };
 }
 
@@ -118,7 +141,16 @@ export function validate(doc) {
     if (m.max?.[k] !== undefined && m.min[k] > m.max[k]) err(`mobs/${m.id}/min/${k}`, `下限 ${m.min[k]} 大於上限 ${m.max[k]}`);
   for (const r of doc.routes ?? []) {
     if (r.from === r.to) err(`routes/${r.id}/to`, '起點與終點相同');
-    if (typeof r.dist === 'number' && !(r.dist > 0)) err(`routes/${r.id}/dist`, '距離應大於 0');
+    if (typeof r.dist === 'string') {
+      const w = resolveNumber(doc, r.dist);
+      if (w !== null) {
+        if (!(w > 0)) err(`routes/${r.id}/dist`, '距離應大於 0');
+      } else if (/\{\{\s*(?:place|char|mob)\s*:/.test(r.dist)) {
+        err(`routes/${r.id}/dist`, '距離只能引用數字變數');
+      } else if (!/\{\{/.test(r.dist)) {
+        err(`routes/${r.id}/dist`, '距離應為大於 0 的數字或 {{變數}}');
+      }
+    }
   }
   return errs;
 }
