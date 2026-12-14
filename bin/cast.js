@@ -9,6 +9,7 @@ import { build_prompt } from "../src/core/prompt.js";
 import { refs_to } from "../src/core/refs.js";
 import { validate_doc } from "../src/core/validate.js";
 import { serve_editor } from "../src/io/server.js";
+import { play_command } from "../src/io/play.js";
 import { commit_op, read_world, undo_world } from "../src/io/store.js";
 import { describe_world, ROOT, world_schema_at } from "../src/schema/world.js";
 
@@ -34,6 +35,13 @@ const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FIL
   reorder <路徑> <index>       移動清單項目
   undo                         回到上一個快照
   --force                      略過驗證 (寫入仍會快照)
+
+導演對戲 (見 DIRECTOR.md)
+  play start <演出> <場景id> <導演>
+  play actor <演出> <角色id>
+  play step <演出> <revision> <JSON或->
+  play fork <演出> <新演出> <保留輪數> <理由>
+  play status|script|log <演出>
 
 其他
   export [--out 路徑] [--force] 匯出為含 GENERATED - DO NOT EDIT 檔頭的 ES module
@@ -177,6 +185,10 @@ try
         case "help":
             out(HELP);
             break;
+        case "play":
+            need(2, "play <指令> <演出>");
+            out(play_command(file, args));
+            break;
         case "ls":
             run_ls(args[0]);
             break;
@@ -316,6 +328,10 @@ catch (err)
     if (err instanceof OpError)
     {
         fail(err.message, err.errors);
+    }
+    if (err.code === "EEXIST")
+    {
+        fail(`檔案已存在或正在寫入 ${err.path}`);
     }
     if (err.code === "ENOENT")
     {

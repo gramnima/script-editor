@@ -1,5 +1,7 @@
 # 給 agent
 
+收到導演對戲要求時先讀 [DIRECTOR.md](DIRECTOR.md). 由導演使用 cast play 調度, 每個角色使用獨立且不繼承導演上下文的 subagent. 角色只取得自己的 play actor 輸出.
+
 資料在 `data/world.json`, **只透過 `cast` CLI 修改**, 不要直接編輯 JSON: CLI 會驗證, 維護引用, 留快照 (可 `undo`), 開著的網頁編輯器也會即時收到變更.
 
 ```bash

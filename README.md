@@ -1,5 +1,7 @@
 # cast editor
 
+導演與獨立角色 subagent 的對戲操作見 [DIRECTOR.md](DIRECTOR.md). 使用 `node bin/cast.js play` 管理演出, 劇本和歷史分支.
+
 角色卡與世界觀編輯器. 開發期由 "導演 + 角色卡 + LLM" 離線對戲預生成劇情, 這裡負責維護世界資料, 組裝 NPC system prompt, 並單向匯出給遊戲端.
 
 ```bash
