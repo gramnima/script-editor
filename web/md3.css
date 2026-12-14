@@ -160,6 +160,11 @@ input[type=range] { min-width: 0; width: 100%; accent-color: var(--md-sys-color-
 .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1200px; align-items: start; }
 .settings > .card { margin: 0; }
 .settings > .card:nth-child(n+3) { grid-column: 1 / -1; }
+.appearance > h3:not(:first-child) { margin-top: 24px; }
+.appearance > .btn { margin-top: 16px; }
+.tone-controls { display: grid; gap: 16px; max-width: 560px; margin-top: 20px; }
+.tone-controls .sliders { grid-template-columns: max-content minmax(0, 1fr) 2ch; row-gap: 12px; }
+.swatch.custom:focus-within { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; }
 .stable { display: grid; align-items: center; gap: 8px 12px; }
 .stable.axes { grid-template-columns: max-content minmax(0, 1fr) max-content max-content; }
 .stable.stance { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) max-content; }

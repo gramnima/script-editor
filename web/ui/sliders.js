@@ -9,7 +9,7 @@ function fmt_grade(v)
     return (GRADES[v] ?? "?").padEnd(2, " ");
 }
 
-function single_slider(attrs)
+export function single_slider(attrs)
 {
     const input = h("input", attrs);
     const fill = h("span", { class: "fill" });
