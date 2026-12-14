@@ -66,38 +66,6 @@ function eachString(doc, fn) {
 }
 const retag = (doc, coll, id, fn) => eachString(doc, s => mapTags(s, (c, x) => (c === coll && x === id ? fn() : undefined)));
 
-// 舊檔案缺少後來新增的頂層集合時補上空清單
-export function upgrade(doc) {
-  for (const [k, n] of Object.entries(ROOT.fields)) if (isObj(doc) && !(k in doc)) doc[k] = defaultFor(n, doc);
-  if (Array.isArray(doc.places)) doc.places = doc.places.map(p => typeof p === 'string' ? { id: p, description: '' } : { description: '', ...p });
-  for (const c of doc.chars ?? []) {
-    const parts = [c.persona].filter(Boolean);
-    for (const [key, label] of [['goal', '目標'], ['flaw', '弱點'], ['likes', '喜歡'], ['dislikes', '討厭'], ['stanceLabel', '立場'], ['notes', '補充']]) {
-      const value = c[key];
-      if (Array.isArray(value) ? value.length : value) parts.push(`${label}：${Array.isArray(value) ? value.join('、') : value}`);
-      delete c[key];
-    }
-    c.persona = parts.join('\n');
-  }
-  const sysDef = defaultFor(ROOT.fields.chars.item.fields.sys, doc);
-  for (const c of doc.chars ?? []) {
-    c.sys = { ...sysDef, ...(isObj(c.sys) ? c.sys : {}) };
-  }
-  for (const m of doc.mobs ?? []) {
-    m.sysMin = { ...sysDef, ...(isObj(m.sysMin) ? m.sysMin : {}) };
-    m.sysMax = { ...sysDef, ...(isObj(m.sysMax) ? m.sysMax : {}) };
-    for (const p of m.parts ?? []) {
-      if (p.hp === undefined) p.hp = '100';
-      else if (typeof p.hp === 'number') p.hp = String(p.hp);
-    }
-  }
-  for (const r of doc.routes ?? []) {
-    if (r.dist === undefined) r.dist = '1';
-    else if (typeof r.dist === 'number') r.dist = String(r.dist);
-  }
-  return doc;
-}
-
 // 解析可含 {{id}} 數字變數的字串為有限數字；失敗回傳 null
 export function resolveNumber(doc, raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
