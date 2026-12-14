@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/web/colors.css">
 <link rel="stylesheet" href="/web/md3.css">
 <script>
-  // 使用者選的主題色：先套上次產生好的 CSS，避免載入時閃一下預設色（產生見 app.js setTheme）
+  // Load saved MD3 theme CSS before first paint to avoid default color flash.
   { const c = localStorage.getItem('cast.theme.css'); if (c) { const s = document.createElement('style'); s.id = 'theme'; s.textContent = c; document.head.append(s); } }
 </script>
 </head>
@@ -17,8 +17,8 @@
   <span class="file" id="file"></span>
   <span class="sync" id="sync" title="即時同步"></span>
   <span class="grow"></span>
-  <button class="btn text st" id="export" title="匯出世界資料（ES module）">匯出</button>
-  <button class="icon-btn st" id="undo" title="復原（Ctrl+Z）"></button>
+  <button class="btn text st" id="export" title="匯出世界資料 (ES module)">匯出</button>
+  <button class="icon-btn st" id="undo" title="復原 (Ctrl+Z)"></button>
 </header>
 <nav class="rail" id="rail"></nav>
 <main id="main">

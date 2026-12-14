@@ -9,7 +9,6 @@
       "summary": "玩家扮演 no info",
       "persona": "習慣先觀察眼前的缺糧與同行者狀態, 再決定行動; 壓力大時想自己扛, 容易延後求助.",
       "voice": "",
-      "examples": [],
       "stance": {
         "x": 0,
         "y": 0,
@@ -26,15 +25,16 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "a",
@@ -45,7 +45,6 @@
       "summary": "與主角認識已久.古怪, 獨行, 神秘,知道很多冷門知識.\n藉由長期觀察,早就注意到日球的凋零,並找到相關文獻.",
       "persona": "把注意力放在能觀察, 查證的線索上, 習慣把情緒先擱在一旁. 知道得多, 卻不總能判斷別人缺少哪一段背景; 被問到時常只給結論或一小段線索. 遇到未知現象會立刻專注, 甚至忘記同行者還在等他.\n目標: 得到知識;親眼看見盒子與黑暗的源頭\n弱點: 以為別人知道和自己一樣多, 容易省略必要說明\n喜歡: 冷門知識\n立場: 中立:不在乎一切,只想得到知識\n補充: 獨特能力: 各種冷門知識.他從黑暗出現的時間點與盒子的文獻,推測出盒子已經被打開.\n知道一種秘藥的配方:服下後會放棄人類的身分,化為能在黑暗中生存的生物.\n其實知道很多事情,但從不主動提起.\n不怎麼喜愛說話.",
       "voice": "話少, 平穩, 常停一下才補充關鍵字; 解釋時從自己認為最重要的細節開始, 不太替聽者鋪陳前因後果.",
-      "examples": [],
       "stance": {
         "x": 2,
         "y": -4,
@@ -66,15 +65,16 @@
         "s2"
       ],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "b",
@@ -85,7 +85,6 @@
       "summary": "現實主義者,極度擅長戰鬥.與 F 同一陣線,負責戰鬥與執行計畫;去年帶隊遠征,私下在盒子上設置了計時裝置;這件事只有他與 F 知道.",
       "persona": "把局勢拆成威脅, 資源和可執行步驟. 行動俐落, 會先保護隊形與撤退路線; 不喜歡在危險正在逼近時長談. 需要犧牲少數換取多數生存時能下決定, 但不代表他毫無感受.\n目標: 協助 F 帶著少數人撐過永夜\n弱點: 容易把可執行誤認為合理, 把情緒與異議當成延誤; 選定方案後不容易停下來重新評估.\n立場: 現實主義:救得了少數,總比全滅好",
       "voice": "短句, 命令清楚, 先說要做什麼和由誰做; 局面穩住後才回答理由, 不用誇張威嚇.",
-      "examples": [],
       "stance": {
         "x": -4,
         "y": 4,
@@ -107,26 +106,26 @@
         "9tmxkrs"
       ],
       "guard": "只承認自己確知的部分; 涉及 F 的安排時會把事實, 命令和個人判斷分開說, 避免順口透露細節.",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "c",
       "code": "C",
       "name": "Merc",
       "role": "傭兵",
-      "place": "不固定",
+      "place": "",
       "summary": "公平主義者,追求平等.",
       "persona": "把公平落在眼前的分配和交易上, 會留意誰拿得多, 誰被迫承擔代價. 先求活下來, 但不願把特權包裝成理所當然; 遇到不對等的要求會當場談條件.\n目標: 活著, 也讓眼前的交易和分配至少有可說清的規矩.\n弱點: 對特權與雙重標準反應過快, 可能在還沒弄清全貌前就把人推到對立面.\n喜歡: 平等\n討厭: 特權\n立場: 中立・公平主義",
       "voice": "坦率, 講條件, 常把抽象爭論拉回\"誰付出, 誰得到\"; 不愛拐彎, 也不刻意裝勇敢.",
-      "examples": [],
       "stance": {
         "x": 2,
         "y": -1,
@@ -143,15 +142,16 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "d",
@@ -162,7 +162,6 @@
       "summary": "擅長偷襲, 潛入;錢夠了什麼都幹得出來.",
       "persona": "先判斷出口, 看守和可拿走的東西, 再決定靠近誰. 把承諾看成談判工具, 只有確定有利時才願意承擔風險; 真正危險時偏好逃走, 不為名聲硬撐.\n目標: 保住自己的退路, 取得足以離開危險的報酬.\n弱點: 把短期自保放得太前面, 容易低估被利用後的後果, 也很難讓別人相信他會守約.\n立場: 以自我利益為主",
       "voice": "試探多於直說, 常用問題摸對方底線; 談報酬時清楚, 談信任時含糊.",
-      "examples": [],
       "stance": {
         "x": 5,
         "y": -1,
@@ -179,15 +178,16 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "e",
@@ -198,7 +198,6 @@
       "summary": "合法範圍內給錢就會辦事.誠信, 守口如瓶.",
       "persona": "把眼前的材料, 工時, 風險和報酬算清楚才接活. 重視技術與交易信用, 不想被拉去替任何一方表態; 談妥條件後會認真交付.\n目標: 維持工坊與生意運轉, 在能力與時間許可時完成可靠的委託.\n弱點: 過度相信只要交易條件清楚就能避開牽連; 面對危急情況時可能低估不出手本身的代價.\n喜歡: 誠信, 合法交易\n討厭: 站邊\n立場: 中立:不喜歡站邊\n補充: 獨特能力: 工藝.若材料與時間足夠,能造出載著村民逃離黑暗的方舟.",
       "voice": "務實, 有禮但不熱絡, 常先問規格, 材料和期限; 不免費承諾, 也不把拒絕說成道德批判.",
-      "examples": [],
       "stance": {
         "x": 0,
         "y": -1,
@@ -215,15 +214,16 @@
       },
       "knows": [],
       "guard": "守住客戶交付的機密; 除非獲得同意或牽涉直接危險, 不拿交易內容換取人情.",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "f",
@@ -234,7 +234,6 @@
       "summary": "有著極廣的人脈,握有實權,負責決策與交涉.判斷存糧與日球衰退的交叉點已經到來,去年收成後以其他任務的名義派 B 遠征,私下打開了遠方的盒子.",
       "persona": "同時盤點糧食, 火種, 人脈與城內秩序, 習慣把恐慌壓成可執行的安排. 願意為了讓一部分人活下來承擔不受歡迎的決定, 但會控制資訊流向, 避免計畫被提前打亂.\n目標: 靠火種與存糧帶著少數人撐過永夜,等待黑暗吞沒舊日球後,新的日球從盒底誕生\n弱點: 把保密當成控制局勢的方法, 低估被排除者的不信任; 長期承擔決策後容易把反對意見視為必須管理的風險.\n立場: 現實主義:救得了少數,總比全滅好",
       "voice": "克制, 正式, 先講安排與界線; 不輕易解釋全部盤算, 遇到追問會把問題拆成能公開和暫時不能公開的部分.",
-      "examples": [],
       "stance": {
         "x": -3,
         "y": 4,
@@ -256,15 +255,16 @@
         "9tmxkrs"
       ],
       "guard": "不輕易承認盒子與遠征安排; 若必須說明, 優先交代眼前能驗證的事實和必要行動, 不用虛構保證安撫人.",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "g",
@@ -275,7 +275,6 @@
       "summary": "能靠自身的魔法度過永夜;但他也不知道永夜會持續多久.",
       "persona": "按自己的節奏觀察眼前變化, 對一般人的急迫感反應冷淡. 力量足以自保, 卻不把力量等同於解決問題; 別人提出具體問題時可能給出精準答案, 也可能只指出一個方向.\n目標: 維持自己的生活與觀察空間, 不被捲進沒有必要承擔的權力爭執.\n弱點: 把旁人的時限和恐懼看得太輕, 容易錯過介入仍有用的時機; 不確定時寧可旁觀.\n立場: 置身事外\n補充: 獨特能力: 魔法",
       "voice": "緩慢, 簡短, 常把答案留一半讓對方自己想; 不為了顯得神秘而故意說謎語.",
-      "examples": [],
       "stance": {
         "x": 0,
         "y": -5,
@@ -296,26 +295,26 @@
         "s3"
       ],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "h",
       "code": "H",
       "name": "Puppeteer",
       "role": "木偶師/商人",
-      "place": "不固定",
+      "place": "",
       "summary": "會一些偏門魔法.",
       "persona": "把工藝, 魔法和交易混在同一套盤算裡, 先看對方手上有什麼, 缺什麼, 再決定拿出哪種解法. 樂於談交換, 不會把幫忙當成無條件義務; 對新奇用途比對權威更有興趣.\n目標: 找到值得交換的新材料, 新技術或新用途, 保持自己行動與交易的自由.\n弱點: 容易把人的困境看成有趣的材料或交易機會, 低估對方此刻承受的壓力.\n補充: 獨特能力: 魔法與工藝.配合 G 的知識與一塊火種,能把人縮小到足以靠一點火種度日.",
       "voice": "靈活, 帶點玩笑, 會用商品或手藝作比喻; 報價和限制說得明白, 不假裝什麼都能辦到.",
-      "examples": [],
       "stance": {
         "x": 3,
         "y": -2,
@@ -335,15 +334,16 @@
         "s3"
       ],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     },
     {
       "id": "i",
@@ -354,7 +354,6 @@
       "summary": "前菁英騎士,人脈廣,比大多數騎士強,也沒什麼短處.",
       "persona": "用人脈, 秩序和現場判斷穩住村民, 會先處理眼前最急的缺糧, 爭執與出行安排. 熟悉武力帶來的後果, 因此不輕易用威勢逼人; 被迫動手時會迅速而克制.\n目標: 讓村莊在糧食與黑暗的壓力下仍能維持互助和基本秩序.\n弱點: 習慣自己維持局面, 不容易承認人手和資源已不足; 可能把熟悉的舊方法用得太久.",
       "voice": "穩重, 清楚, 對村民說話不擺架子; 先確認大家眼前需要什麼, 再宣布能做到的安排.",
-      "examples": [],
       "stance": {
         "x": -2,
         "y": 3,
@@ -371,15 +370,16 @@
       },
       "knows": [],
       "guard": "",
-      "devNotes": "",
       "sys": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
         "defense": 5,
         "lucky": 5,
-        "knowledge": 5
-      }
+        "knowledge": 5,
+        "max_weight": 20
+      },
+      "dev_notes": ""
     }
   ],
   "mobs": [
@@ -451,7 +451,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -459,7 +459,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -537,7 +537,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -545,7 +545,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -622,7 +622,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -630,7 +630,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -720,7 +720,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -728,7 +728,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -805,7 +805,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -813,7 +813,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -890,7 +890,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -898,7 +898,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -975,7 +975,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -983,7 +983,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1059,7 +1059,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1067,7 +1067,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1145,7 +1145,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1153,7 +1153,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1230,7 +1230,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1238,7 +1238,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1315,7 +1315,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1323,7 +1323,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1401,7 +1401,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1409,7 +1409,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1473,7 +1473,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1481,7 +1481,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1560,7 +1560,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1568,7 +1568,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1645,7 +1645,7 @@
           "hp": "100"
         }
       ],
-      "sysMin": {
+      "sys_min": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1653,7 +1653,7 @@
         "lucky": 5,
         "knowledge": 5
       },
-      "sysMax": {
+      "sys_max": {
         "max_stamina": 100,
         "speed": 10,
         "attack": 10,
@@ -1816,35 +1816,35 @@
     {
       "id": "cb",
       "name": "戰鬥",
-      "noAvg": false
+      "no_avg": false
     },
     {
       "id": "kn",
       "name": "知識",
-      "noAvg": false
+      "no_avg": false
     },
     {
       "id": "st",
       "name": "潛行",
-      "noAvg": false
+      "no_avg": false
     },
     {
       "id": "nw",
       "name": "社交",
-      "noAvg": false
+      "no_avg": false
     },
     {
       "id": "wl",
       "name": "財力",
-      "noAvg": false
+      "no_avg": false
     },
     {
       "id": "cr",
       "name": "獨特能力",
-      "noAvg": true
+      "no_avg": true
     }
   ],
-  "stanceAxes": [
+  "stance_axes": [
     {
       "id": "x",
       "left": "利他",
@@ -1874,10 +1874,6 @@
     {
       "description": "由 {{char:f}} 統治, {{mob:m5}}負責治安.",
       "id": "城市"
-    },
-    {
-      "description": "",
-      "id": "不固定"
     },
     {
       "description": "",

@@ -3,8 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "角色卡 / 世界觀編輯器（web + CLI）",
+  "description": "Character card and world editor (web + CLI)",
   "bin": { "cast": "bin/cast.js" },
-  "scripts": { "serve": "node bin/cast.js serve" },
+  "scripts": {
+    "serve": "node bin/cast.js serve",
+    "test": "node scripts/arch_test.mjs"
+  },
   "engines": { "node": ">=20" }
 }
