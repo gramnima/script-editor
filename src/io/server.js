@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { export_world_module } from "../core/export.js";
 import { OpError } from "../core/path.js";
 import { validate_doc } from "../core/validate.js";
+import { list_plays, read_play } from "./play.js";
 import { commit_op, read_world, undo_world } from "./store.js";
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -88,6 +89,23 @@ export function serve_editor(file, { port = 4170, host = "127.0.0.1" } = {})
         const url = new URL(req.url, "http://x");
         try
         {
+            if (url.pathname === "/api/plays" && req.method === "GET")
+            {
+                res.setHeader("Cache-Control", "no-store");
+                const name = url.searchParams.get("name");
+                if (name === null)
+                {
+                    return send_json(res, 200, list_plays(file));
+                }
+                try
+                {
+                    return send_json(res, 200, read_play(file, name));
+                }
+                catch (err)
+                {
+                    return send_json(res, err.code === "ENOENT" ? 404 : 422, { error: "無法讀取演出存檔" });
+                }
+            }
             if (url.pathname === "/api/doc")
             {
                 return send_json(res, 200, { ...read_world(file), file: path.basename(file) });

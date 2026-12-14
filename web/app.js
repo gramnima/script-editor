@@ -47,6 +47,17 @@ function render_list()
     const pane = $("#list");
     const spec = get_view_spec(state.view);
     $("#main").classList.toggle("single", spec.single_pane);
+    if (spec.list)
+    {
+        pane.dataset.custom = state.view;
+        spec.list(pane);
+        return;
+    }
+    if (pane.dataset.custom)
+    {
+        delete pane.dataset.custom;
+        pane.replaceChildren();
+    }
     if (spec.single_pane)
     {
         pane.replaceChildren();
@@ -154,7 +165,7 @@ function side_view()
 function detail_view(has_side)
 {
     const spec = get_view_spec(state.view);
-    if (spec.single_pane)
+    if (spec.single_pane || spec.list)
     {
         return spec.detail();
     }
@@ -335,7 +346,7 @@ document.addEventListener("keydown", e =>
         e.preventDefault();
         undo_last();
     }
-    else if (e.altKey && e.key.toLowerCase() === "n" && state.view !== "settings")
+    else if (e.altKey && e.key.toLowerCase() === "n" && ROOT.fields[state.view])
     {
         e.preventDefault();
         add_item();

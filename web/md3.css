@@ -18,6 +18,8 @@ body {
 .title-s { font: 500 14px/20px var(--font); letter-spacing: .1px; }
 .label-l { font: 500 14px/20px var(--font); letter-spacing: .1px; }
 .label-m { font: 500 12px/16px var(--font); letter-spacing: .5px; }
+.body-l { font: 400 16px/24px var(--font); letter-spacing: .5px; }
+.body-m { font: 400 14px/20px var(--font); letter-spacing: .25px; }
 .body-s { font: 400 12px/16px var(--font); letter-spacing: .4px; }
 .headline-s { font: 400 24px/32px var(--font); }
 .muted { color: var(--md-sys-color-on-surface-variant); }
@@ -61,7 +63,7 @@ main.single .pane.list { display: none; }
 kbd { font: 500 11px/16px var(--mono); padding: 0 6px; border-radius: var(--shape-xs); border: 1px solid var(--md-sys-color-outline-variant); }
 
 .li { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 16px; margin: 0 8px; border-radius: var(--shape-l); color: var(--md-sys-color-on-surface); }
-.li[aria-selected="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.li[aria-selected="true"], .li[aria-current="page"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .li .txt { flex: 1; min-width: 0; }
 .li .txt > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .li .sub { color: var(--md-sys-color-on-surface-variant); }

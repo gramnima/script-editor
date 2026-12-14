@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { OpError } from "../core/path.js";
-import { actor_view, apply_event, script_text, start_play } from "../core/play.js";
+import { actor_view, apply_event, script_rows, script_text, start_play } from "../core/play.js";
 import { read_world } from "./store.js";
 
 function run_file(file, name)
@@ -52,6 +52,51 @@ function save(dest, run, create)
     {
         fs.rmSync(tmp, { force: true });
     }
+}
+
+export function list_plays(file)
+{
+    const dir = path.join(path.dirname(file), "plays");
+    if (!fs.existsSync(dir))
+    {
+        return [];
+    }
+    const items = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }))
+    {
+        if (!entry.isFile() || !/^[a-zA-Z0-9_-]+\.json$/.test(entry.name))
+        {
+            continue;
+        }
+        const name = entry.name.slice(0, -5);
+        try
+        {
+            const run = JSON.parse(fs.readFileSync(run_file(file, name), "utf8"));
+            const scene = run.doc.scenes.find(s => s.id === run.scene);
+            items.push({ name, title: scene.title, parent: run.parent?.name, revision: run.events.length });
+        }
+        catch
+        {
+            items.push({ name, error: "無法讀取存檔" });
+        }
+    }
+    return items;
+}
+
+export function read_play(file, name)
+{
+    const source = run_file(file, name);
+    if (!fs.lstatSync(source).isFile())
+    {
+        throw new OpError("無效存檔");
+    }
+    const run = JSON.parse(fs.readFileSync(source, "utf8"));
+    const state = replay(run);
+    return {
+        ...status(run, state), events: run.events, world_rev: run.rev,
+        names: Object.fromEntries(run.doc.chars.map(ch => [ch.id, ch.name])),
+        lines: script_rows(state),
+    };
 }
 
 function parse_event(input)

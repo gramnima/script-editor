@@ -7,6 +7,7 @@ export const VIEWS = [
     ...Object.entries(ROOT.fields)
         .filter(([, node]) => !node.group)
         .map(([key, node]) => ({ key, label: node.label, icon: node.icon })),
+    { key: "plays", label: "劇本", icon: "menu_book" },
     { key: "settings", label: "設定", icon: "tune" },
 ];
 

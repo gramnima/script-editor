@@ -191,36 +191,33 @@ export function actor_view(doc, state, id, revision)
     };
 }
 
-export function script_text(doc, state)
+export function script_rows(state)
 {
-    const names = new Map(doc.chars.map(c => [c.id, c.name]));
     const rows = [];
-    let speaker = null;
     for (const line of state.lines)
     {
-        const who = names.get(line.id) ?? "";
-        if (line.kind === "speech")
+        const last = rows.at(-1);
+        if (line.kind === "speech" && last?.kind === "speech" && last.id === line.id && !last.interrupted)
         {
-            if (speaker === line.id)
-            {
-                rows[rows.length - 1] += line.text;
-            }
-            else
-            {
-                rows.push(who + ": " + line.text);
-            }
-            speaker = line.id;
+            last.text += line.text;
+            last.interrupted = line.interrupted;
         }
         else
         {
-            rows.push("[" + who + (who ? " " : "") + line.text + "]");
-            speaker = null;
-        }
-        if (line.interrupted)
-        {
-            rows[rows.length - 1] += "--";
-            speaker = null;
+            rows.push({ ...line });
         }
     }
-    return rows.join("\n");
+    return rows;
+}
+
+export function script_text(doc, state)
+{
+    const names = new Map(doc.chars.map(c => [c.id, c.name]));
+    return script_rows(state).map(line =>
+    {
+        const who = names.get(line.id) ?? "";
+        return line.kind === "speech"
+            ? who + ": " + line.text + (line.interrupted ? "--" : "")
+            : "[" + who + (who ? " " : "") + line.text + "]";
+    }).join("\n");
 }
