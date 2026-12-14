@@ -12,6 +12,7 @@ export const VIEWS = [
 ];
 
 export const WIDE_MQ = matchMedia("(min-width: 1400px)");
+export const PLAY_SIDE_MQ = matchMedia("(min-width: 1200px)");
 
 export const state = {
     doc: null,

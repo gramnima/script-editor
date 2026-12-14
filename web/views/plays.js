@@ -1,4 +1,4 @@
-import { nav, render_app, state } from "/web/core/client.js";
+import { nav, PLAY_SIDE_MQ, render_app, state } from "/web/core/client.js";
 import { h, svg } from "/web/core/dom.js";
 
 const ACTIONS = { WAIT: "等待", ACT: "動作", SPEAK: "發言", LEAVE: "離場", BREAK: "翻臉" };
@@ -22,12 +22,19 @@ function field(label, value)
 
 function script(run)
 {
-    return h("article", { class: "play-script" }, run.lines.length ? run.lines.map(line =>
+    return h("article", { class: "play-script body-l" }, run.lines.length ? run.lines.map(line =>
     {
-        const speech = line.kind === "speech";
-        return h("div", { class: speech ? "play-speech body-l" : "play-stage body-m muted" },
-            h("span", { class: speech ? "title-m" : "label-l" }, run.names[line.id] ?? "現場"),
-            h("div", {}, line.text, line.interrupted && h("small", { class: "play-cut label-m" }, "被打斷")));
+        const name = line.id ? run.names[line.id] ?? line.id : "";
+        if (line.kind !== "speech")
+        {
+            return h("div", { class: "play-stage muted" }, name && name + " ", line.text);
+        }
+        return h("div", { class: "play-speech" },
+            h("span", { class: "title-m" }, name),
+            h("div", { class: "play-dialogue" }, h("span", { class: "play-open" }, "\u300c"),
+            line.text, line.interrupted && h("span", {
+                class: "play-cut", role: "img", title: "被打斷", "aria-label": "被打斷",
+            }, "\u2060\u2014\u2014"), "\u300d"));
     }) : h("p", { class: "muted" }, "尚無公開台詞或動作"));
 }
 
@@ -86,7 +93,7 @@ function director_log(run)
     return h("article", {}, meta, entries);
 }
 
-function render_run(name, run, log)
+function render_run(name, run, log, split)
 {
     const parent = run.parent;
     const result = { break: "翻臉終止", consensus: "自然結束" }[run.end] ?? "進行中";
@@ -97,13 +104,13 @@ function render_run(name, run, log)
         h("div", { class: "dhead play-heading" },
             h("div", { class: "grow" }, h("div", { class: "headline-s" }, run.scene.title || run.scene.id),
                 h("div", { class: "muted body-s" }, [run.scene.place, "導演 " + run.director, result, run.revision + " 筆事件"].filter(Boolean).join(" / "))),
-            h("div", { class: "seg", role: "group", "aria-label": "檢視內容" },
+            !split && h("div", { class: "seg", role: "group", "aria-label": "檢視內容" },
                 tab("正式劇本", !log, ""), tab("導演紀錄", log, "/log"))),
         parent && field("分支來源", h("span", {},
             h("a", { href: "#plays/" + parent.name + (log ? "/log" : "") }, parent.name),
             " / 保留前 " + parent.revision + " 筆 / " + parent.reason)),
         run.conditions.map(text => field("前置條件", text)),
-        log ? director_log(run) : script(run));
+        log && !split ? director_log(run) : script(run));
 }
 
 function branch_list(items, selected, log, query)
@@ -196,7 +203,7 @@ function default_name(items)
     return items.find(x => !x.error && !x.parent)?.name ?? items.find(x => !x.error)?.name;
 }
 
-async function load(body, selected, log)
+async function load(body, selected, log, panel)
 {
     try
     {
@@ -204,28 +211,48 @@ async function load(body, selected, log)
         if (!name)
         {
             body.textContent = "尚無可讀取的演出. 使用 cast play start 建立演出後重新整理.";
+            if (panel)
+            {
+                panel.textContent = "尚無導演紀錄";
+            }
             return;
         }
         const run = await get_data(name);
-        body.replaceChildren(render_run(name, run, log));
+        body.replaceChildren(render_run(name, run, log, !!panel));
+        if (panel)
+        {
+            panel.replaceChildren(director_log(run));
+            panel.classList.remove("empty");
+        }
         body.classList.remove("empty");
     }
     catch (err)
     {
         body.textContent = err.message;
+        if (panel)
+        {
+            panel.textContent = "無法載入導演紀錄";
+        }
     }
 }
 
 export const plays_view = {
     list: render_branches,
-    detail()
+    side()
+    {
+        return PLAY_SIDE_MQ.matches ? [
+            h("div", { class: "title-m play-log-title" }, "導演紀錄"),
+            h("div", { class: "play-log empty" }, "讀取中..."),
+        ] : null;
+    },
+    detail(side)
     {
         const log = state.edge === "log";
         const body = h("section", { class: "empty", "aria-live": "polite" }, "讀取中...");
         const back = h("button", {
             class: "btn text st has-icon play-back", onclick: () => nav("plays", log ? "/log" : null),
         }, svg("back"), "演出與分支");
-        load(body, state.sel, log);
+        load(body, state.sel, log, side?.[1]);
         return [h("div", { class: "stack play-body", "data-selected": !!state.sel }, back, body)];
     },
 };

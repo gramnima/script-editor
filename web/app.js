@@ -3,7 +3,7 @@ import { expand_refs } from "/src/core/tags.js";
 import { validate_doc } from "/src/core/validate.js";
 import { ROOT } from "/src/schema/world.js";
 import {
-    clear_radar_refreshes, EDGE_TARGETS, EDGE_UNITS, export_world, goto_path, nav, read_hash, reload_doc,
+    clear_radar_refreshes, EDGE_TARGETS, EDGE_UNITS, export_world, goto_path, nav, PLAY_SIDE_MQ, read_hash, reload_doc,
     set_mode, set_renderers, set_side_refresh, start_sse, state, toggle_mode, undo_last, VIEWS, WIDE_MQ
 } from "/web/core/client.js";
 import { $, dialog, h, svg } from "/web/core/dom.js";
@@ -145,11 +145,15 @@ async function add_item()
 
 function side_view()
 {
+    const spec = get_view_spec(state.view);
+    if (spec.list)
+    {
+        return spec.side?.() ?? null;
+    }
     if (!WIDE_MQ.matches)
     {
         return null;
     }
-    const spec = get_view_spec(state.view);
     if (spec.single_pane)
     {
         return null;
@@ -162,10 +166,15 @@ function side_view()
     return item && spec.side ? spec.side(item) : null;
 }
 
-function detail_view(has_side)
+function detail_view(side)
 {
+    const has_side = !!side;
     const spec = get_view_spec(state.view);
-    if (spec.single_pane || spec.list)
+    if (spec.list)
+    {
+        return spec.detail(side);
+    }
+    if (spec.single_pane)
     {
         return spec.detail();
     }
@@ -244,7 +253,8 @@ function render_detail(force = false)
     const side = side_view();
     $("#main").classList.toggle("has-side", !!side);
     side_el.replaceChildren(...(side ?? []));
-    detail_el.replaceChildren(...detail_view(!!side));
+    side_el.setAttribute("aria-label", state.view === "plays" ? "導演紀錄" : "預覽");
+    detail_el.replaceChildren(...detail_view(side));
     detail_el.scrollTop = y;
     side_el.scrollTop = ys;
     mark_errors();
@@ -305,8 +315,20 @@ for (const id of ["#detail", "#side"])
 
 WIDE_MQ.addEventListener("change", () =>
 {
+    if (state.view === "plays")
+    {
+        return;
+    }
     state.tab = "card";
     render_detail(true);
+});
+
+PLAY_SIDE_MQ.addEventListener("change", () =>
+{
+    if (state.view === "plays")
+    {
+        render_detail(true);
+    }
 });
 
 window.addEventListener("hashchange", () =>
