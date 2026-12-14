@@ -9,6 +9,19 @@ function fmt_grade(v)
     return (GRADES[v] ?? "?").padEnd(2, " ");
 }
 
+function single_slider(attrs)
+{
+    const input = h("input", attrs);
+    const fill = h("span", { class: "fill" });
+    function update_fill()
+    {
+        fill.style.width = `${(input.valueAsNumber - attrs.min) / (attrs.max - attrs.min) * 100}%`;
+    }
+    input.addEventListener("input", update_fill);
+    update_fill();
+    return h("div", { class: "slider" }, h("span", { class: "track" }), fill, input);
+}
+
 export function sliders_stats(node, path, value)
 {
     return h("div", { class: "sliders" }, state.doc[node.keys_from].flatMap(ax =>
@@ -17,7 +30,7 @@ export function sliders_stats(node, path, value)
         const val_el = h("span", { class: "val" }, fmt_grade(value[ax.id]));
         return [
             h("span", {}, ax.name, ax.no_avg ? h("span", { class: "body-s muted" }, " (不計平均)") : null),
-            h("input", {
+            single_slider({
                 type: "range",
                 min: node.min,
                 max: node.max,
@@ -121,7 +134,7 @@ export function range_sliders(node, base, item)
             paint();
             return [
                 h("span", {}, ax.name, ax.no_avg ? h("span", { class: "body-s muted" }, " (不計平均)") : null),
-                h("div", { class: "dual" }, h("span", { class: "track" }), fill, in_l, in_h),
+                h("div", { class: "slider dual" }, h("span", { class: "track" }), fill, in_l, in_h),
                 val_el,
             ];
         }))
@@ -214,7 +227,7 @@ export function sys_range_sliders(node, base, item)
             paint();
             return [
                 h("span", {}, f.label),
-                h("div", { class: "dual" }, h("span", { class: "track" }), fill, in_l, in_h),
+                h("div", { class: "slider dual" }, h("span", { class: "track" }), fill, in_l, in_h),
                 val_el,
             ];
         }))
@@ -230,7 +243,7 @@ export function sliders_stance(node, path, value)
         const val_el = h("span", { class: "val" }, fmt(value[ax.id] ?? 0));
         return [
             h("span", { class: "end" }, ax.left),
-            h("input", {
+            single_slider({
                 type: "range",
                 min: node.min,
                 max: node.max,

@@ -34,7 +34,7 @@ function paint_tags()
     menu.replaceChildren(...TM.opts.map((opt, i) => h("button", {
         type: "button",
         role: "option",
-        class: i === TM.idx ? "on" : "",
+        class: i === TM.idx ? "st on" : "st",
         "aria-selected": String(i === TM.idx),
         onmousedown: e =>
         {

@@ -24,6 +24,7 @@ export function radar_of(coll_node, item)
     const CX = W / 2;
     const CY = H / 2;
     const R = 100;
+    const ticks = [3, 6, 9, 12, 15, 18];
     const MIN = keys[0]?.[1].min ?? 0;
     const MAX = keys[0]?.[1].max ?? 18;
 
@@ -47,10 +48,7 @@ export function radar_of(coll_node, item)
             s(
                 "svg",
                 { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "能力雷達圖" },
-                [3, 6, 9, 12, 15, 18].map((v, idx) => [
-                    s("polygon", { class: "ring", points: poly(() => v) }),
-                    s("text", { class: "gr", x: CX + 3, y: CY - (v - MIN) / (MAX - MIN) * R - 2 }, "EDCBAS"[idx]),
-                ]),
+                ticks.map(v => s("polygon", { class: "ring", points: poly(() => v) })),
                 axes.map((ax, i) =>
                 {
                     const [x, y] = pt(i, MAX);
@@ -69,7 +67,10 @@ export function radar_of(coll_node, item)
                         { class: `s${j}`, points: poly(idx => item[k]?.[axes[idx].id] ?? MIN) },
                         s("title", {}, axes.map(ax => `${ax.name} ${GRADES[item[k]?.[ax.id] ?? MIN]}`).join(", "))
                     );
-                })
+                }),
+                ticks.map((v, idx) => s("text", {
+                    class: "gr", x: CX + 3, y: CY - (v - MIN) / (MAX - MIN) * R - 2,
+                }, "EDCBAS"[idx]))
             ),
             keys.length > 1
                 ? h("div", { class: "legend body-s" }, keys.map(([, f], j) =>

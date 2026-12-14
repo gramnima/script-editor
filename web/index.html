@@ -4,12 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cast editor</title>
-<link rel="stylesheet" href="/web/colors.css">
+<link id="default-theme" rel="stylesheet" href="/web/colors.css">
 <link rel="stylesheet" href="/web/md3.css">
 <link rel="stylesheet" href="/web/plays.css">
 <script>
-  // Load saved MD3 theme CSS before first paint to avoid default color flash.
-  { const c = localStorage.getItem('cast.theme.css'); if (c) { const s = document.createElement('style'); s.id = 'theme'; s.textContent = c; document.head.append(s); } }
+  // Apply both preferences before first paint, including cached palettes.
+  function apply_appearance()
+  {
+      const mode = localStorage.getItem("cast.theme.mode");
+      const query = mode === "light" ? "all" : mode === "dark" ? "not all" : "(prefers-color-scheme: light)";
+      document.documentElement.style.colorScheme = mode === "light" || mode === "dark" ? mode : "";
+      // Both palette sheets contain dark defaults and one light media block.
+      for (const node of document.querySelectorAll("#default-theme, #theme"))
+      {
+          for (const rule of node.sheet?.cssRules ?? [])
+          {
+              if (rule instanceof CSSMediaRule) rule.media.mediaText = query;
+          }
+      }
+  }
+  const saved_theme = localStorage.getItem("cast.theme.css");
+  if (saved_theme)
+  {
+      const style = document.createElement("style");
+      style.id = "theme";
+      style.textContent = saved_theme;
+      document.head.append(style);
+  }
+  apply_appearance();
 </script>
 </head>
 <body>

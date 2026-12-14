@@ -39,7 +39,33 @@ async function set_theme(hex)
         }
         st.textContent = css;
     }
+    window.apply_appearance();
     render_app(true);
+}
+
+function appearance_control()
+{
+    const current = localStorage.getItem("cast.theme.mode") ?? "system";
+    const modes = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
+    return h("div", { class: "seg", role: "group", "aria-label": "外觀模式" },
+        modes.map(([mode, label]) => h("button", {
+            class: "seg-btn st",
+            "aria-pressed": String(mode === current),
+            onclick: event =>
+            {
+                if (mode === "system") localStorage.removeItem("cast.theme.mode");
+                else localStorage.setItem("cast.theme.mode", mode);
+                window.apply_appearance();
+                const button = event.currentTarget;
+                const group = button.parentElement;
+                for (const item of group.children)
+                {
+                    item.setAttribute("aria-pressed", String(item === button));
+                }
+                button.prepend(group.querySelector("svg"));
+            },
+        }, mode === current && svg("check"), label))
+    );
 }
 
 function theme_card()
@@ -49,7 +75,9 @@ function theme_card()
     return h(
         "section",
         { class: "card" },
-        h("h3", {}, "主題色"),
+        h("h3", {}, "外觀模式"),
+        appearance_control(),
+        h("h3", { style: "margin-top:24px" }, "主題色"),
         h("p", { class: "hint body-s muted" }, "選一個種子色, 整組 MD3 配色 (深色 / 淺色) 由它產生. 只存在這個瀏覽器."),
         h(
             "div",
