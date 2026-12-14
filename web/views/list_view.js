@@ -86,10 +86,14 @@ export function render_item_cards(coll, item, { groups = null, special_cell = nu
     const out = [head];
     if (tabs)
     {
-        const tab_el = tabs(item);
-        if (tab_el)
+        const { bar, body } = tabs(item);
+        if (bar)
         {
-            return [...out, ...tab_el];
+            out.push(bar);
+        }
+        if (body)
+        {
+            return [...out, body];
         }
     }
 
@@ -108,11 +112,12 @@ export function render_item_cards(coll, item, { groups = null, special_cell = nu
             }
             return render_field(coll_node.item.fields[key], `${base}/${key}`, item[key]);
         };
+        const has_radar = keys.some(k => k === "@radar" || k === "@sys_radar");
         out.push(h(
             "section",
             { class: "card" },
             title ? h("h3", {}, title) : null,
-            h("div", { class: `grid ${keys.includes("@radar") ? "radar-grid" : ""}` }, keys.map(cell))
+            h("div", { class: `grid ${has_radar ? "radar-grid" : ""}` }, keys.map(cell))
         ));
     }
 

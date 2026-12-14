@@ -21,6 +21,7 @@ export const state = {
     trip: { from: null, to: null },
     query: "",
     tab: "card",
+    mode: localStorage.getItem("cast.editor.mode") === "reading" ? "reading" : "source",
     ctx: "",
     scene: "",
     stale: false,
@@ -33,7 +34,7 @@ let render_cb = null;
 let render_rail_cb = null;
 let render_list_cb = null;
 let side_refresh_cb = null;
-let radar_refresh_cb = null;
+const radar_refresh_cbs = new Set();
 
 export function set_renderers({ render, render_rail, render_list })
 {
@@ -57,14 +58,22 @@ export function refresh_side()
     side_refresh_cb?.();
 }
 
-export function set_radar_refresh(fn)
+export function clear_radar_refreshes()
 {
-    radar_refresh_cb = fn;
+    radar_refresh_cbs.clear();
+}
+
+export function add_radar_refresh(fn)
+{
+    radar_refresh_cbs.add(fn);
 }
 
 export function refresh_radar()
 {
-    radar_refresh_cb?.();
+    for (const fn of radar_refresh_cbs)
+    {
+        fn();
+    }
 }
 
 function apply_pending_edits()
@@ -142,6 +151,7 @@ export function save_field(path, value, delay = 400)
     render_list_cb?.();
     render_rail_cb?.();
     refresh_side();
+    refresh_radar();
 }
 
 export async function run_structural(op)
@@ -234,6 +244,23 @@ export function read_hash()
     state.view = VIEWS.some(x => x.key === view) ? view : "chars";
     state.sel = rest[0] || null;
     state.edge = rest[1] || null;
+}
+
+export function set_mode(mode)
+{
+    const next = mode === "reading" ? "reading" : "source";
+    if (state.mode === next)
+    {
+        return;
+    }
+    state.mode = next;
+    localStorage.setItem("cast.editor.mode", state.mode);
+    render_app(true);
+}
+
+export function toggle_mode()
+{
+    set_mode(state.mode === "reading" ? "source" : "reading");
 }
 
 export function start_sse()

@@ -3,7 +3,7 @@ import { build_prompt } from "/src/core/prompt.js";
 import { nav, nav_edge, render_app, run_structural, set_side_refresh, state } from "/web/core/client.js";
 import { h, snack, svg } from "/web/core/dom.js";
 import { avatar_of, char_name, title_of } from "/web/ui/display.js";
-import { radar_of } from "/web/ui/graph.js";
+import { radar_of, sys_radar_of } from "/web/ui/graph.js";
 import { render_item_cards, side_card } from "/web/views/list_view.js";
 
 const CHAR_GROUPS = [
@@ -11,7 +11,7 @@ const CHAR_GROUPS = [
     ["角色卡 (給 LLM)", ["persona", "voice"]],
     ["立場", ["stance"]],
     ["能力", ["stats", "@radar"]],
-    ["系統基礎屬性", ["sys"]],
+    ["系統基礎屬性", ["sys", "@sys_radar"]],
     ["秘密", ["knows", "guard"]],
     ["關係", ["@rels"]],
     ["設計備註", ["dev_notes"]],
@@ -109,12 +109,8 @@ function prompt_view(ch)
 export const chars_view = {
     detail(item, wide)
     {
-        const groups = CHAR_GROUPS.map(([title, keys]) => [
-            title,
-            wide ? keys.filter(k => k !== "@radar") : keys,
-        ]);
         return render_item_cards("chars", item, {
-            groups,
+            groups: CHAR_GROUPS,
             special_cell: (key, coll_node, _base, ch) =>
             {
                 if (key === "@rels")
@@ -125,11 +121,15 @@ export const chars_view = {
                 {
                     return radar_of(coll_node, ch);
                 }
+                if (key === "@sys_radar")
+                {
+                    return sys_radar_of(coll_node, ch, ["sys"]);
+                }
                 return undefined;
             },
             tabs: wide ? null : ch =>
             {
-                const tab_bar = h("div", { class: "tabs", role: "tablist" }, [["card", "角色卡"], ["prompt", "提示預覽"]].map(([k, label]) =>
+                const bar = h("div", { class: "tabs", role: "tablist" }, [["card", "角色卡"], ["prompt", "提示預覽"]].map(([k, label]) =>
                     h("button", {
                         class: "tab st",
                         role: "tab",
@@ -137,11 +137,7 @@ export const chars_view = {
                         onclick: () => { state.tab = k; render_app(true); },
                     }, label)
                 ));
-                if (state.tab === "prompt")
-                {
-                    return [tab_bar, prompt_view(ch)];
-                }
-                return null;
+                return { bar, body: state.tab === "prompt" ? prompt_view(ch) : null };
             },
         });
     },

@@ -1,4 +1,5 @@
 // Shared display title, subtitle, and avatar helpers for collection items.
+import { expand_refs } from "/src/core/tags.js";
 import { ROOT } from "/src/schema/world.js";
 import { state } from "/web/core/client.js";
 
@@ -25,30 +26,41 @@ export function title_of(coll, item)
 
 export function sub_of(coll, item)
 {
+    let raw = "";
     switch (coll)
     {
         case "rels":
-            return item.text || "(未填)";
+            raw = item.text || "(未填)";
+            break;
         case "routes":
-            return `距離 ${item.dist}${item.note ? ` · ${item.note}` : ""}`;
+            raw = `距離 ${item.dist}${item.note ? ` · ${item.note}` : ""}`;
+            break;
         case "lore":
-            return item.keys.length ? `觸發: ${item.keys.join(", ")}` : "常駐";
+            raw = item.keys.length ? `觸發: ${item.keys.join(", ")}` : "常駐";
+            break;
         case "secrets":
-            return item.text;
+            raw = item.text;
+            break;
         case "numbers":
-            return `{{${item.id}}} = ${item.value} ${item.unit}`;
+            raw = `{{${item.id}}} = ${item.value} ${item.unit}`;
+            break;
         case "chars":
-            return `${item.role} · ${item.place || "(無固定)"}`;
+            raw = `${item.role} · ${item.place || "(無固定)"}`;
+            break;
         case "items":
-            return `${item.kind} · 重量 ${item.weight}${item.slot ? ` · ${item.slot}` : ""}`;
+            raw = `${item.kind} · 重量 ${item.weight}${item.slot ? ` · ${item.slot}` : ""}`;
+            break;
         case "scenes":
-            return `${item.place} · ${item.people.map(char_name).join(", ") || "尚未選人物"}`;
+            raw = `${item.place} · ${item.people.map(char_name).join(", ") || "尚未選人物"}`;
+            break;
         default:
         {
             const sub_key = ROOT.fields[coll].item.subtitle;
-            return sub_key ? item[sub_key] : "";
+            raw = sub_key ? item[sub_key] : "";
+            break;
         }
     }
+    return state.mode === "reading" && coll !== "numbers" ? expand_refs(state.doc, raw) : raw;
 }
 
 export function avatar_of(coll, item)

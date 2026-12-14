@@ -1,6 +1,6 @@
 // SVG charts shared by chars, mobs, rels, and routes views.
 import { GRADES } from "/src/schema/world.js";
-import { set_radar_refresh, state } from "/web/core/client.js";
+import { add_radar_refresh, state } from "/web/core/client.js";
 import { h, s } from "/web/core/dom.js";
 
 let graph_seq = 0;
@@ -80,7 +80,97 @@ export function radar_of(coll_node, item)
     }
 
     draw();
-    set_radar_refresh(draw);
+    add_radar_refresh(draw);
+    return box;
+}
+
+export function sys_radar_of(coll_node, item, field_keys)
+{
+    const layers = field_keys.map(k => [k, coll_node.item.fields[k]]).filter(([, f]) => f?.type === "object");
+    const axis_entries = Object.entries(layers[0]?.[1]?.fields ?? {});
+    const box = h("div", { class: "radar" });
+    const W = 340;
+    const H = 300;
+    const CX = W / 2;
+    const CY = H / 2;
+    const R = 100;
+
+    function draw()
+    {
+        if (axis_entries.length < 3)
+        {
+            return;
+        }
+        const coll_items = state.doc[coll_node === state.doc ? "" : Object.keys(state.doc).find(k => Array.isArray(state.doc[k]) && state.doc[k].includes(item))] ?? [item];
+        const max_map = Object.fromEntries(axis_entries.map(([k, f]) =>
+        {
+            let max_v = Math.max((f.default ?? 10) * 2, 1);
+            for (const row of coll_items)
+            {
+                for (const [lk] of layers)
+                {
+                    const v = Number(row[lk]?.[k] ?? 0);
+                    if (Number.isFinite(v) && v > max_v)
+                    {
+                        max_v = v;
+                    }
+                }
+            }
+            return [k, max_v];
+        }));
+
+        const pt = (i, ratio) =>
+        {
+            const angle = -Math.PI / 2 + i * 2 * Math.PI / axis_entries.length;
+            const r = Math.max(0, Math.min(1, ratio)) * R;
+            return [CX + r * Math.cos(angle), CY + r * Math.sin(angle)];
+        };
+        const poly = ratio_fn => axis_entries.map((_, i) => pt(i, ratio_fn(i)).map(x => x.toFixed(1)).join(",")).join(" ");
+
+        box.replaceChildren(
+            s(
+                "svg",
+                { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "系統基礎屬性雷達圖" },
+                [0.25, 0.5, 0.75, 1].map(ratio => s("polygon", { class: "ring", points: poly(() => ratio) })),
+                axis_entries.map(([, f], i) =>
+                {
+                    const [x, y] = pt(i, 1);
+                    const angle = -Math.PI / 2 + i * 2 * Math.PI / axis_entries.length;
+                    const lx = CX + R * 1.22 * Math.cos(angle);
+                    const ly = CY + R * 1.22 * Math.sin(angle);
+                    const anchor = Math.abs(lx - CX) < 4 ? "middle" : lx > CX ? "start" : "end";
+                    return [
+                        s("line", { class: "spoke", x1: CX, y1: CY, x2: x, y2: y }),
+                        s("text", { class: "ax", x: lx, y: ly, "text-anchor": anchor, "dominant-baseline": "central" }, f.label),
+                    ];
+                }),
+                [...layers].reverse().map(([lk], i) =>
+                {
+                    const j = layers.length - 1 - i;
+                    return s(
+                        "polygon",
+                        {
+                            class: `s${j}`,
+                            points: poly(idx =>
+                            {
+                                const [k] = axis_entries[idx];
+                                return Number(item[lk]?.[k] ?? 0) / max_map[k];
+                            }),
+                        },
+                        s("title", {}, axis_entries.map(([k, f]) => `${f.label} ${item[lk]?.[k] ?? 0}`).join(", "))
+                    );
+                })
+            ),
+            layers.length > 1
+                ? h("div", { class: "legend body-s" }, layers.map(([, f], j) =>
+                    h("span", {}, h("i", { class: `s${j}`, style: `background:var(--md-sys-color-${j ? "tertiary" : "primary"})` }), f.label)
+                ))
+                : null
+        );
+    }
+
+    draw();
+    add_radar_refresh(draw);
     return box;
 }
 

@@ -1,9 +1,10 @@
 // Application shell: rail, list pane, detail/side orchestration, shortcuts, and boot.
+import { expand_refs } from "/src/core/tags.js";
 import { validate_doc } from "/src/core/validate.js";
 import { ROOT } from "/src/schema/world.js";
 import {
-    EDGE_TARGETS, EDGE_UNITS, export_world, goto_path, nav, read_hash, reload_doc,
-    set_renderers, set_side_refresh, start_sse, state, undo_last, VIEWS, WIDE_MQ
+    clear_radar_refreshes, EDGE_TARGETS, EDGE_UNITS, export_world, goto_path, nav, read_hash, reload_doc,
+    set_mode, set_renderers, set_side_refresh, start_sse, state, toggle_mode, undo_last, VIEWS, WIDE_MQ
 } from "/web/core/client.js";
 import { $, dialog, h, svg } from "/web/core/dom.js";
 import { avatar_of, NO_AVATAR, sub_of, title_of } from "/web/ui/display.js";
@@ -63,10 +64,13 @@ function render_list()
             const id = tid_of(x);
             const count = edges_of(coll, id).length;
             const fallback = count ? `${count} 條${EDGE_UNITS[coll]}` : `沒有${EDGE_UNITS[coll]}`;
+            const desc = target_coll === "places" && x.description
+                ? (state.mode === "reading" ? expand_refs(state.doc, x.description) : x.description)
+                : "";
             return {
                 id,
                 title: target_coll === "chars" ? x.name : x.id,
-                sub: target_coll === "places" ? (x.description || fallback) : fallback,
+                sub: target_coll === "places" ? (desc || fallback) : fallback,
                 avatar: target_coll === "chars" ? avatar_of("chars", x) : x.id.slice(0, 2),
                 hay: JSON.stringify(x),
             };
@@ -225,6 +229,7 @@ function render_detail(force = false)
     const y = detail_el.scrollTop;
     const ys = side_el.scrollTop;
     set_side_refresh(null);
+    clear_radar_refreshes();
     const side = side_view();
     $("#main").classList.toggle("has-side", !!side);
     side_el.replaceChildren(...(side ?? []));
@@ -253,8 +258,22 @@ function render_detail(force = false)
     }
 }
 
+const MODE_LABELS = { source: "原始碼", reading: "閱讀" };
+
+function render_mode_btn()
+{
+    for (const btn of document.querySelectorAll("#mode .seg-btn"))
+    {
+        const key = btn.dataset.mode;
+        const active = state.mode === key;
+        btn.setAttribute("aria-pressed", String(active));
+        btn.replaceChildren(...(active ? [svg("check")] : []), MODE_LABELS[key]);
+    }
+}
+
 function render(force = false)
 {
+    render_mode_btn();
     render_rail();
     render_list();
     render_detail(force);
@@ -290,6 +309,10 @@ window.addEventListener("hashchange", () =>
     }
 });
 
+for (const btn of document.querySelectorAll("#mode .seg-btn"))
+{
+    btn.onclick = () => set_mode(btn.dataset.mode);
+}
 $("#export").onclick = export_world;
 $("#undo").append(svg("undo"));
 $("#undo").onclick = undo_last;
@@ -297,7 +320,12 @@ $("#undo").onclick = undo_last;
 document.addEventListener("keydown", e =>
 {
     const typing = e.target.matches("input, textarea, select");
-    if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key === "k"))
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "e")
+    {
+        e.preventDefault();
+        toggle_mode();
+    }
+    else if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key === "k"))
     {
         e.preventDefault();
         $("#list .search input")?.focus();

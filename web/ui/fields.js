@@ -3,15 +3,16 @@ import { get_at } from "/src/core/path.js";
 import { render_app, run_structural, save_field, state } from "/web/core/client.js";
 import { h, icon_btn, svg } from "/web/core/dom.js";
 import { title_of } from "/web/ui/display.js";
+import { render_reading_box, render_reading_lines } from "/web/ui/ref_render.js";
 import { sliders_stance, sliders_stats } from "/web/ui/sliders.js";
 
 const WIDE_TYPES = new Set(["longtext", "tags", "lines", "refs", "stats", "stance", "list", "object"]);
 
-function wrap(node, path, control, extra_cls = "")
+function wrap(node, path, control, extra_cls = "", as_div = false)
 {
     const wide_cls = WIDE_TYPES.has(node.type) ? "wide" : "";
     return h(
-        "label",
+        as_div ? "div" : "label",
         { class: `tf ${wide_cls} ${extra_cls}`.trim(), "data-path": path },
         h("span", { class: "lab" }, node.label),
         control,
@@ -101,6 +102,10 @@ function tags_input(path, value)
 
 export function lines_input(path, value)
 {
+    if (state.mode === "reading")
+    {
+        return render_reading_lines(value);
+    }
     return h(
         "div",
         { class: "stack" },
@@ -190,6 +195,10 @@ export function render_field(node, path, value)
     {
         case "text":
         case "id":
+            if (state.mode === "reading")
+            {
+                return wrap(node, path, render_reading_box(value, false), "", true);
+            }
             return wrap(node, path, h("input", {
                 value,
                 "data-fk": path,
@@ -198,6 +207,10 @@ export function render_field(node, path, value)
                 onchange: e => save_field(path, e.target.value, 0),
             }));
         case "longtext":
+            if (state.mode === "reading")
+            {
+                return wrap(node, path, render_reading_box(value, true), "", true);
+            }
             return wrap(node, path, h("textarea", {
                 value,
                 "data-fk": path,

@@ -59,6 +59,35 @@ export function map_tags(str, fn)
     });
 }
 
+export function tokenize_tags(str)
+{
+    const tokens = [];
+    const text = String(str ?? "");
+    let last_idx = 0;
+    TAG_RE.lastIndex = 0;
+    let match;
+    while ((match = TAG_RE.exec(text)) !== null)
+    {
+        if (match.index > last_idx)
+        {
+            tokens.push({ kind: "text", text: text.slice(last_idx, match.index) });
+        }
+        const [, kind, named_id, num_id] = match;
+        tokens.push({
+            kind: "tag",
+            coll: kind ? KIND_COLL[kind] : "numbers",
+            id: kind ? named_id : num_id,
+            raw: match[0],
+        });
+        last_idx = match.index + match[0].length;
+    }
+    if (last_idx < text.length)
+    {
+        tokens.push({ kind: "text", text: text.slice(last_idx) });
+    }
+    return tokens;
+}
+
 export function expand_refs(doc, str, missing = new Set(), maps = build_tag_maps(doc))
 {
     return map_tags(str, (coll, id, match) =>
