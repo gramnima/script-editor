@@ -1,8 +1,8 @@
-// Directed map graph, shortest path panel, and place management.
-import { shortest_path } from "/src/core/graph.js";
+// Directed map graph, shortest path panel, and region management.
+import { shortest_path, travel_cost } from "/src/core/graph.js";
 import { ids_of } from "/src/core/path.js";
 import { refs_to } from "/src/core/refs.js";
-import { resolve_number, tag_of } from "/src/core/tags.js";
+import { tag_of } from "/src/core/tags.js";
 import { ROOT } from "/src/schema/world.js";
 import { nav, nav_edge, render_app, run_structural, set_side_refresh, state } from "/web/core/client.js";
 import { ask_text, dialog, h, icon_btn } from "/web/core/dom.js";
@@ -14,7 +14,7 @@ import { side_card } from "/web/views/list_view.js";
 
 function current_trip()
 {
-    const from = state.trip.from ?? (ids_of(state.doc, "places").includes(state.sel) ? state.sel : null);
+    const from = state.trip.from ?? (ids_of(state.doc, "regions").includes(state.sel) ? state.sel : null);
     return { from, to: state.trip.to };
 }
 
@@ -24,22 +24,22 @@ function trip_path()
     return from && to && from !== to ? shortest_path(state.doc, from, to) : null;
 }
 
-async function rename_place(place_id)
+async function rename_region(region_id)
 {
-    const to = await ask_text("地點改名", "新名稱 (角色所在地與路線會一起更新)", place_id);
-    if (!to || to === place_id || !await run_structural({ op: "mv", path: `places/${place_id}`, to }))
+    const to = await ask_text("區域改名", "新名稱 (角色所在區域與路線會一起更新)", region_id);
+    if (!to || to === region_id || !await run_structural({ op: "mv", path: `regions/${region_id}`, to }))
     {
         return;
     }
     const pos = load_pos("cast.mapgraph.pos");
-    if (pos[place_id])
+    if (pos[region_id])
     {
-        pos[to] = pos[place_id];
-        delete pos[place_id];
+        pos[to] = pos[region_id];
+        delete pos[region_id];
         localStorage.setItem("cast.mapgraph.pos", JSON.stringify(pos));
     }
-    state.trip = Object.fromEntries(Object.entries(state.trip).map(([k, v]) => [k, v === place_id ? to : v]));
-    if (state.view === "routes" && state.sel === place_id)
+    state.trip = Object.fromEntries(Object.entries(state.trip).map(([k, v]) => [k, v === region_id ? to : v]));
+    if (state.view === "routes" && state.sel === region_id)
     {
         nav("routes", state.edge ? `${to}/${state.edge}` : to);
     }
@@ -49,41 +49,41 @@ async function rename_place(place_id)
     }
 }
 
-export async function add_place()
+export async function add_region()
 {
-    const name = await ask_text("新增地點", "名稱");
-    if (name && await run_structural({ op: "add", path: "places", value: { id: name } }))
+    const name = await ask_text("新增區域", "名稱");
+    if (name && await run_structural({ op: "add", path: "regions", value: { id: name } }))
     {
         nav("routes", name);
     }
 }
 
-async function delete_place(place_id)
+async function delete_region(region_id)
 {
-    const used = refs_to(state.doc, "places", place_id);
+    const used = refs_to(state.doc, "regions", region_id);
     const chars = used.filter(u => u.coll === "chars" && u.kind === "ref");
     const routes_count = used.filter(u => u.coll === "routes").length;
     const texts_count = used.filter(u => u.kind === "text").length;
     const parts = [
-        `刪除 "${place_id}"`,
+        `刪除 "${region_id}"`,
         routes_count ? `和它的 ${routes_count} 條路線` : "",
-        chars.length ? `, 清空 ${chars.map(u => char_name(u.item)).join(", ")} 的所在地` : "",
+        chars.length ? `, 清空 ${chars.map(u => char_name(u.item)).join(", ")} 的所在區域` : "",
         "?",
-        texts_count ? ` 文字裡 ${texts_count} 處 ${tag_of("places", place_id)} 會換成純文字.` : "",
+        texts_count ? ` 文字裡 ${texts_count} 處 ${tag_of("regions", region_id)} 會換成純文字.` : "",
         " 可用右上角復原.",
     ];
-    const ans = await dialog("刪除地點", h("p", {}, parts.join("")), [{ label: "取消", value: "" }, { label: "刪除", value: "ok", cls: "filled" }]);
+    const ans = await dialog("刪除區域", h("p", {}, parts.join("")), [{ label: "取消", value: "" }, { label: "刪除", value: "ok", cls: "filled" }]);
     if (ans !== "ok")
     {
         return;
     }
-    if (await run_structural({ op: "rm", path: `places/${place_id}`, cascade: true }))
+    if (await run_structural({ op: "rm", path: `regions/${region_id}`, cascade: true }))
     {
-        if (state.trip.from === place_id)
+        if (state.trip.from === region_id)
         {
             state.trip.from = null;
         }
-        if (state.trip.to === place_id)
+        if (state.trip.to === region_id)
         {
             state.trip.to = null;
         }
@@ -97,12 +97,12 @@ function map_graph()
     const trip = current_trip();
     const sel = state.doc.routes.find(r => r.id === state.edge);
     const on_path = new Set(path?.routes ?? []);
-    const stops = new Set(path?.places ?? [trip.from, trip.to].filter(Boolean));
+    const stops = new Set(path?.regions ?? [trip.from, trip.to].filter(Boolean));
     return graph_card({
         pos_key: "cast.mapgraph.pos",
         title: "地圖",
-        hint: "點地點編輯它的路線 · 拖曳調整位置 · 點線開啟該路線 · 雙擊地點改名",
-        nodes: state.doc.places.map(p => ({
+        hint: "線上時數包含起點區域穿越與跨區耗時 · 拖曳調整位置 · 點線開啟該路線 · 雙擊區域改名",
+        nodes: state.doc.regions.map(p => ({
             id: p.id,
             code: p.id.slice(0, 2),
             name: p.id,
@@ -111,9 +111,9 @@ function map_graph()
         })),
         edges: state.doc.routes.map(r =>
         {
-            const w = resolve_number(state.doc, r.dist);
-            const raw = String(r.dist ?? "").trim();
-            const label = w !== null && String(w) !== raw ? String(w) : raw;
+            const cost = travel_cost(state.doc, r);
+            const raw = cost ? `區內 ${cost.inside} + 跨區 ${cost.crossing} hr` : "耗時未定";
+            const label = cost ? `${cost.total}h` : "?";
             return {
                 id: r.id,
                 from: r.from,
@@ -121,12 +121,12 @@ function map_graph()
                 dir: "one",
                 sel: path ? on_path.has(r.id) : r.id === state.edge,
                 label,
-                tip: `${title_of("routes", r)}: ${raw}${w !== null && String(w) !== raw ? ` (= ${w})` : ""}${r.note ? `\n${r.note}` : ""}`,
+                tip: `${title_of("routes", r)}: ${raw}${r.note ? `\n${r.note}` : ""}`,
                 onclick: () => nav_edge("routes", r),
             };
         }),
         on_pick: id => nav("routes", id),
-        on_open: rename_place,
+        on_open: rename_region,
     });
 }
 
@@ -150,7 +150,7 @@ function trip_card()
                 },
             },
             h("option", { value: "" }, "-"),
-            state.doc.places.map(p => h("option", { value: p.id, selected: p.id === trip[key] }, p.id))
+            state.doc.regions.map(p => h("option", { value: p.id, selected: p.id === trip[key] }, p.id))
         )
     );
     const find_route = id => state.doc.routes.find(r => r.id === id);
@@ -159,7 +159,7 @@ function trip_card()
         "最短路徑",
         h("div", { class: "grid trip" }, pick("起點", "from"), pick("終點", "to")),
         !from || !to
-            ? h("p", { class: "body-s muted" }, "起點預設為目前選的地點; 選一個終點")
+            ? h("p", { class: "body-s muted" }, "起點預設為目前選的區域; 選一個終點")
             : from === to
                 ? h("p", { class: "body-s muted" }, "起點與終點相同")
                 : !path
@@ -167,17 +167,17 @@ function trip_card()
                     : h(
                         "div",
                         { class: "stack" },
-                        h("div", { class: "title-m" }, `總距離 ${+path.dist.toFixed(6)}`),
+                        h("div", { class: "title-m" }, `總耗時 ${+path.dist.toFixed(6)} hr`),
                         path.routes.map((id, idx) =>
                         {
                             const r = find_route(id);
-                            const w = resolve_number(state.doc, r.dist);
-                            const raw = String(r.dist ?? "").trim();
+                            const cost = travel_cost(state.doc, r);
+                            const raw = cost ? `區內 ${cost.inside} + 跨區 ${cost.crossing} hr` : "耗時未定";
                             return h(
                                 "button",
                                 { class: "rel-row st", onclick: () => nav_edge("routes", r) },
-                                h("span", {}, `${path.places[idx]} → ${path.places[idx + 1]}`),
-                                h("span", { class: "body-s muted" }, w !== null && String(w) !== raw ? `${w} (${raw})` : raw)
+                                h("span", {}, `${path.regions[idx]} → ${path.regions[idx + 1]}`),
+                                h("span", { class: "body-s muted" }, raw)
                             );
                         }),
                         h("code", { class: "cmd" }, `cast path ${from} ${to}`)
@@ -193,17 +193,19 @@ function trip_card()
 
 export const routes_view = {
     is_edge: true,
-    on_add: add_place,
+    on_add: add_region,
     detail()
     {
-        const desc_field = ROOT.fields.places.item.fields.description;
+        const fields = ROOT.fields.regions.item.fields;
         return render_edge_detail("routes", {
             head_actions: id => [
-                icon_btn("edit", "地點改名", () => rename_place(id)),
-                icon_btn("delete", "刪除地點", () => delete_place(id)),
+                icon_btn("edit", "區域改名", () => rename_region(id)),
+                icon_btn("delete", "刪除區域", () => delete_region(id)),
             ],
-            target_cards: (id, place) => place
-                ? [h("section", { class: "card place-description" }, h("h3", {}, "地點說明"), render_field(desc_field, `places/${id}/description`, place.description))]
+            target_cards: (id, region) => region
+                ? [h("section", { class: "card region-description" }, h("h3", {}, "區域設定"),
+                    render_field(fields.traversal, `regions/${id}/traversal`, region.traversal),
+                    render_field(fields.description, `regions/${id}/description`, region.description))]
                 : [],
         });
     },

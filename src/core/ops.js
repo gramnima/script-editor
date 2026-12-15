@@ -57,7 +57,7 @@ export function apply_op(doc, op)
             let item;
             if (node.item.type === "object")
             {
-                const val = segs[0] === "places" && typeof op.value === "string" ? { id: op.value } : op.value;
+                const val = segs[0] === "regions" && typeof op.value === "string" ? { id: op.value } : op.value;
                 item = { ...world_default_for(node.item, doc), ...(is_obj(val) ? val : {}) };
                 if (!item.id)
                 {
@@ -134,10 +134,10 @@ export function apply_op(doc, op)
             const from = is_obj(value) ? value.id : value;
             if (is_obj(value))
             {
-                const invalid_id = segs[0] === "places" ? (!to.trim() || /[\/]/.test(to)) : !ID_RE.test(to);
+                const invalid_id = segs[0] === "regions" ? (!to.trim() || /[\/]/.test(to)) : !ID_RE.test(to);
                 if (invalid_id)
                 {
-                    throw new OpError(segs[0] === "places" ? "地點名稱不可為空或含 /" : "id 只能用英數, _, -");
+                    throw new OpError(segs[0] === "regions" ? "區域名稱不可為空或含 /" : "id 只能用英數, _, -");
                 }
                 value.id = to;
             }

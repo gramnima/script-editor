@@ -72,7 +72,7 @@ function walk_node(node, val, path, doc, maps, err)
             const ok = typeof val === "string" && (node.allow_spaces ? val.trim() && !/[\/]/.test(val) : ID_RE.test(val));
             if (!ok)
             {
-                bad(node.allow_spaces ? "地點名稱不可為空或含 /" : "id 只能用英數, _, -");
+                bad(node.allow_spaces ? "區域名稱不可為空或含 /" : "id 只能用英數, _, -");
             }
             return;
         }
@@ -253,23 +253,15 @@ export function validate_doc(doc)
         {
             err(`routes/${route.id}/to`, "起點與終點相同", false);
         }
-        if (typeof route.dist === "string")
+    }
+    for (const [coll, key] of [["regions", "traversal"], ["routes", "dist"]])
+    {
+        for (const item of doc?.[coll] ?? [])
         {
-            const w = resolve_number(doc, route.dist, maps.number_values);
-            if (w !== null)
+            const value = resolve_number(doc, item[key], maps.number_values);
+            if (value === null || value < 0)
             {
-                if (!(w > 0))
-                {
-                    err(`routes/${route.id}/dist`, "距離應大於 0", false);
-                }
-            }
-            else if (/\{\{\s*(?:place|char|mob)\s*:/.test(route.dist))
-            {
-                err(`routes/${route.id}/dist`, "距離只能引用數字變數", false);
-            }
-            else if (!/\{\{/.test(route.dist))
-            {
-                err(`routes/${route.id}/dist`, "距離應為大於 0 的數字或 {{變數}}", false);
+                err(`${coll}/${item.id}/${key}`, "耗時應為非負數或有效的 {{數字變數}}", false);
             }
         }
     }

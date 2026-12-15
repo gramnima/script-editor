@@ -195,7 +195,7 @@ export async function export_world()
     snack("已匯出 world_data.js");
 }
 
-export const EDGE_TARGETS = { rels: "chars", routes: "places" };
+export const EDGE_TARGETS = { rels: "chars", routes: "regions" };
 export const EDGE_UNITS = { rels: "關係", routes: "路線" };
 
 export function nav(view, sel = null)

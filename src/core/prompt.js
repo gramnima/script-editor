@@ -99,7 +99,7 @@ export function build_prompt(doc, char_id, { context = "", scene_id = "" } = {})
         }
         const people = scene.people.map(id => doc.chars.find(x => x.id === id)?.name ?? id);
         add(`當下場景: ${scene.title}`, [
-            `地點: ${scene.place}`,
+            `區域: ${scene.region}`,
             scene.background && `事發背景: ${scene.background}`,
             people.length && `參與人物: ${people.join(", ")}`,
             scene.dialogue && `對話情境 (由 LLM 即時對戲, 不預設台詞): ${scene.dialogue}`,
@@ -112,7 +112,7 @@ export function build_prompt(doc, char_id, { context = "", scene_id = "" } = {})
         : 0;
 
     add(`你是 ${ch.name}`, [
-        `身分: ${ch.role}${ch.place ? `; 目前在: ${ch.place}` : ""}`,
+        `身分: ${ch.role}${ch.region ? `; 目前在: ${ch.region}` : ""}`,
         ch.summary && `概要: ${ch.summary}`,
         ch.persona && `個性: ${ch.persona}`,
         `立場傾向: ${stance_text(doc, ch.stance)}`,

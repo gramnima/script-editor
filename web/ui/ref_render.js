@@ -1,4 +1,4 @@
-// Reading-mode inline reference renderer ({{char:...}}, {{mob:...}}, {{place:...}}, {{id}}).
+// Reading-mode inline reference renderer ({{char:...}}, {{mob:...}}, {{region:...}}, {{id}}).
 import { build_tag_maps, tokenize_tags } from "/src/core/tags.js";
 import { goto_path, state } from "/web/core/client.js";
 import { h } from "/web/core/dom.js";

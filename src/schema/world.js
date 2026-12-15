@@ -34,7 +34,7 @@ const CHAR = obj({
     code: text("代號", { hint: "列表頭像用, 1~2 字" }),
     name: text("名字"),
     role: text("身分"),
-    place: ref("所在地", "places", { optional: true, hint: "留空代表無固定所在地" }),
+    region: ref("所在區域", "regions", { optional: true, hint: "留空代表無固定所在區域" }),
     summary: long("概要", { hint: "外人看得到的樣子" }),
     persona: long("個性", { hint: "當下的判斷習慣, 反應方式, 追求與弱點; 不寫回憶或預設對話" }),
     voice: long("口吻", { hint: "說話習慣, 用詞, 語速, 口頭禪" }),
@@ -113,25 +113,26 @@ const SECRET = obj({
 // Directed map edge (from -> to); dist accepts numeric strings or {{id}}.
 const ROUTE = obj({
     id: id(),
-    from: ref("起點", "places"),
-    to: ref("終點", "places"),
-    dist: text("距離", { default: "1", hint: "大於 0; 可填數字或變數 (例: 1, {{id}})" }),
+    from: ref("起點", "regions"),
+    to: ref("終點", "regions"),
+    dist: text("跨區耗時 (hr)", { default: "1", hint: "可為 0; 可填數字或變數 (例: 1, {{id}})" }),
     note: long("備註", { hint: "路況, 交通方式等" }),
 });
 
-const PLACE = obj({
-    id: id({ allow_spaces: true, hint: "地點名稱; 角色, 路線與文字引用以此為準" }),
+const REGION = obj({
+    id: id({ allow_spaces: true, hint: "區域名稱; 角色, 路線與文字引用以此為準" }),
+    traversal: text("區內穿越耗時 (hr)", { default: "0", hint: "單點填 0. 可填非負數或 {{id}}. 從入口到出口的基準耗時." }),
     description: long("說明"),
 }, { title: "id" });
 
 const SCENE = obj({
     id: id(),
     title: text("場景名稱"),
-    place: ref("地點", "places"),
+    region: ref("區域", "regions"),
     people: refs("參與人物", "chars"),
     background: long("事發背景", { hint: "只記錄進入場景時已發生, 會影響當下的事" }),
     dialogue: long("對話情境", { hint: "寫談話焦點, 立場與張力, 不預寫台詞; 實際對戲交給 LLM, 已發生對話由對話紀錄補入" }),
-}, { title: "title", subtitle: "place" });
+}, { title: "title", subtitle: "region" });
 
 const NUMBER = obj({
     id: id(),
@@ -148,14 +149,14 @@ export const ROOT = obj({
     mobs: list("生物", MOB, { icon: "pets" }),
     items: list("物品", ITEM, { icon: "tag", hint: "裝備, 消耗品與戰利品; 生物部位的 loot 引用這裡" }),
     rels: list("關係", REL, { icon: "hub" }),
-    routes: list("地圖", ROUTE, { icon: "map", hint: "地點之間的路線與距離" }),
-    scenes: list("場景", SCENE, { icon: "menu_book", hint: "記錄地點, 參與人物, 事發背景與對話情境; 不預寫台詞" }),
+    routes: list("地圖", ROUTE, { icon: "map", hint: "區域穿越與跨區路線" }),
+    scenes: list("場景", SCENE, { icon: "menu_book", hint: "記錄區域, 參與人物, 事發背景與對話情境; 不預寫台詞" }),
     lore: list("世界觀", LORE, { icon: "menu_book", hint: "一般人知道的設定" }),
     secrets: list("秘密", SECRET, { icon: "key", hint: "只有 knows 包含它的角色會拿到" }),
-    numbers: list("數字", NUMBER, { icon: "tag", hint: "文字中用 {{id}} 引用, 地點 {{place:名稱}}, 角色 {{char:id}}, 生物 {{mob:id}}, 輸入 {{ 可挑選" }),
+    numbers: list("數字", NUMBER, { icon: "tag", hint: "文字中用 {{id}} 引用, 區域 {{region:名稱}}, 角色 {{char:id}}, 生物 {{mob:id}}, 輸入 {{ 可挑選" }),
     axes: list("能力軸", AXIS, { group: "settings" }),
     stance_axes: list("立場軸", STANCE_AXIS, { group: "settings" }),
-    places: list("地點", PLACE, { group: "routes" }),
+    regions: list("區域", REGION, { group: "routes" }),
     rules: list("演出規則", long("規則"), { group: "settings", hint: "每條都放進所有 NPC 提示的最前面" }),
 });
 

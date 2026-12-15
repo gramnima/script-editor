@@ -103,7 +103,7 @@ function render_run(name, run, log, split)
     return h("div", {},
         h("div", { class: "dhead play-heading" },
             h("div", { class: "grow" }, h("div", { class: "headline-s" }, run.scene.title || run.scene.id),
-                h("div", { class: "muted body-s" }, [run.scene.place, "導演 " + run.director, result, run.revision + " 筆事件"].filter(Boolean).join(" / "))),
+                h("div", { class: "muted body-s" }, [run.scene.region, "導演 " + run.director, result, run.revision + " 筆事件"].filter(Boolean).join(" / "))),
             !split && h("div", { class: "seg", role: "group", "aria-label": "檢視內容" },
                 tab("正式劇本", !log, ""), tab("導演紀錄", log, "/log"))),
         parent && field("分支來源", h("span", {},

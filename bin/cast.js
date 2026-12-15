@@ -10,7 +10,7 @@ import { refs_to } from "../src/core/refs.js";
 import { validate_doc } from "../src/core/validate.js";
 import { serve_editor } from "../src/io/server.js";
 import { play_command } from "../src/io/play.js";
-import { commit_op, read_world, undo_world } from "../src/io/store.js";
+import { commit_op, migrate_world, read_world, undo_world } from "../src/io/store.js";
 import { describe_world, ROOT, world_schema_at } from "../src/schema/world.js";
 
 const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FILE 或 ./data/world.json
@@ -20,8 +20,9 @@ const HELP = `cast <指令> [參數] [--file 路徑]   資料檔預設 $CAST_FIL
   get <路徑>                   輸出 JSON. 路徑用 / 分隔, 清單項目用 id: chars/a/stats/kn
   find <文字>                  全文搜尋, 輸出命中的路徑
   refs <集合>/<id>             誰引用了它
+  migrate-regions              一次性轉換舊地圖
   check                        驗證整份資料 (有錯誤時 exit 1)
-  path <地點> <地點>           有向最短路徑: {dist, places, routes}; 到不了 exit 1
+  path <區域> <區域>           有向最短路徑: {dist, regions, routes}; 到不了 exit 1
   schema [集合]                欄位定義
   prompt <角色id> [--context 文字] [--scene 場景id] [--json]
                                組出該 NPC 的離線對戲 system prompt
@@ -211,6 +212,12 @@ try
             out(refs_to(read_world(file).doc, coll, id));
             break;
         }
+        case "migrate-regions":
+        {
+            const { migrate_regions } = await import("../scripts/migrate_regions.mjs");
+            out({ ok: true, rev: migrate_world(file, migrate_regions) });
+            break;
+        }
         case "check":
         {
             const errs = validate_doc(read_world(file).doc);
@@ -224,13 +231,13 @@ try
         }
         case "path":
         {
-            need(2, "path <地點> <地點>");
+            need(2, "path <區域> <區域>");
             const { doc } = read_world(file);
-            for (const place_id of args.slice(0, 2))
+            for (const region_id of args.slice(0, 2))
             {
-                if (!ids_of(doc, "places").includes(place_id))
+                if (!ids_of(doc, "regions").includes(region_id))
                 {
-                    fail(`沒有地點 ${place_id}`);
+                    fail(`沒有區域 ${region_id}`);
                 }
             }
             const res = shortest_path(doc, args[0], args[1]);

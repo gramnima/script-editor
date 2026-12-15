@@ -7,7 +7,7 @@ import { radar_of, sys_radar_of } from "/web/ui/graph.js";
 import { render_item_cards, side_card } from "/web/views/list_view.js";
 
 const CHAR_GROUPS = [
-    ["基本", ["code", "name", "role", "place", "summary"]],
+    ["基本", ["code", "name", "role", "region", "summary"]],
     ["角色卡 (給 LLM)", ["persona", "voice"]],
     ["立場", ["stance"]],
     ["能力", ["stats", "@radar"]],

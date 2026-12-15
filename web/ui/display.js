@@ -33,7 +33,7 @@ export function sub_of(coll, item)
             raw = item.text || "(未填)";
             break;
         case "routes":
-            raw = `距離 ${item.dist}${item.note ? ` · ${item.note}` : ""}`;
+            raw = `跨區 ${item.dist} hr${item.note ? ` · ${item.note}` : ""}`;
             break;
         case "lore":
             raw = item.keys.length ? `觸發: ${item.keys.join(", ")}` : "常駐";
@@ -45,13 +45,13 @@ export function sub_of(coll, item)
             raw = `{{${item.id}}} = ${item.value} ${item.unit}`;
             break;
         case "chars":
-            raw = `${item.role} · ${item.place || "(無固定)"}`;
+            raw = `${item.role} · ${item.region || "(無固定)"}`;
             break;
         case "items":
             raw = `${item.kind} · 重量 ${item.weight}${item.slot ? ` · ${item.slot}` : ""}`;
             break;
         case "scenes":
-            raw = `${item.place} · ${item.people.map(char_name).join(", ") || "尚未選人物"}`;
+            raw = `${item.region} · ${item.people.map(char_name).join(", ") || "尚未選人物"}`;
             break;
         default:
         {

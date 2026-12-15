@@ -75,13 +75,13 @@ function render_list()
             const id = tid_of(x);
             const count = edges_of(coll, id).length;
             const fallback = count ? `${count} 條${EDGE_UNITS[coll]}` : `沒有${EDGE_UNITS[coll]}`;
-            const desc = target_coll === "places" && x.description
+            const desc = target_coll === "regions" && x.description
                 ? (state.mode === "reading" ? expand_refs(state.doc, x.description) : x.description)
                 : "";
             return {
                 id,
                 title: target_coll === "chars" ? x.name : x.id,
-                sub: target_coll === "places" ? (desc || fallback) : fallback,
+                sub: target_coll === "regions" ? (desc || fallback) : fallback,
                 avatar: target_coll === "chars" ? avatar_of("chars", x) : x.id.slice(0, 2),
                 hay: JSON.stringify(x),
             };
@@ -96,7 +96,7 @@ function render_list()
 
     const items = rows.filter(r => !q || r.hay.toLowerCase().includes(q) || r.title.toLowerCase().includes(q));
     const what = target_coll ? ROOT.fields[target_coll].label : coll_node.label;
-    const fab_label = coll === "routes" ? "新增地點" : `新增${coll_node.label}`;
+    const fab_label = coll === "routes" ? "新增區域" : `新增${coll_node.label}`;
 
     let search = pane.querySelector(".search input");
     if (!search)

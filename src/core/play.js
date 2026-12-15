@@ -174,12 +174,12 @@ export function actor_view(doc, state, id, revision)
 {
     check(!state.end && !state.request && state.present.includes(id) && state.pending?.id !== id, "目前不可輪詢此角色");
     const { history } = state.actors[id];
-    const { place } = state.scene;
-    const chars = doc.chars.map(ch => ch.id === id ? { ...ch, place } : ch);
-    const context = [place, ...history.map(h => h.text ?? h.knowledge ?? h.answer)].join("\n");
+    const { region } = state.scene;
+    const chars = doc.chars.map(ch => ch.id === id ? { ...ch, region } : ch);
+    const context = [region, ...history.map(h => h.text ?? h.knowledge ?? h.answer)].join("\n");
     const prompt = build_prompt({ ...doc, chars }, id, { context });
     return {
-        revision, id, place, prompt: prompt.text,
+        revision, id, region, prompt: prompt.text,
         history: history.map(h => h.id ? { ...h, name: chars.find(ch => ch.id === h.id)?.name } : h),
         instructions: [
             "只扮演自己. history 是已感知內容, interrupted_after 表示你只說到該處. 可說謊或誤解.",

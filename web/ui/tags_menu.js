@@ -10,7 +10,7 @@ function tag_options(query)
     const doc = state.doc;
     const ql = query.trim().toLowerCase();
     return [
-        ...doc.places.map(p => ({ tag: tag_of("places", p.id), label: p.id, kind: "地點" })),
+        ...doc.regions.map(p => ({ tag: tag_of("regions", p.id), label: p.id, kind: "區域" })),
         ...doc.chars.map(c => ({ tag: tag_of("chars", c.id), label: c.name, kind: "角色" })),
         ...doc.mobs.map(m => ({ tag: tag_of("mobs", m.id), label: m.name, kind: "生物" })),
         ...doc.numbers.map(n => ({ tag: tag_of("numbers", n.id), label: `${n.value} ${n.unit}`.trim(), kind: "數字" })),

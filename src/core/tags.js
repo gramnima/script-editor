@@ -2,9 +2,9 @@
 import { ROOT } from "../schema/world.js";
 import { is_obj } from "./path.js";
 
-const TAG_PREFIX = { numbers: "", places: "place", chars: "char", mobs: "mob" };
-const KIND_COLL = { place: "places", char: "chars", mob: "mobs" };
-const TAG_RE = /\{\{\s*(?:(place|char|mob)\s*:\s*([^{}]+?)|([A-Za-z0-9_-]+))\s*\}\}/g;
+const TAG_PREFIX = { numbers: "", regions: "region", chars: "char", mobs: "mob" };
+const KIND_COLL = { region: "regions", char: "chars", mob: "mobs" };
+const TAG_RE = /\{\{\s*(?:(region|char|mob)\s*:\s*([^{}]+?)|([A-Za-z0-9_-]+))\s*\}\}/g;
 
 export function tag_of(coll, id)
 {
@@ -18,7 +18,7 @@ export function plain_of(coll, item)
     {
         return item.name;
     }
-    if (coll === "places")
+    if (coll === "regions")
     {
         return item.id;
     }

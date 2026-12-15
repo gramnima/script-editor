@@ -35,3 +35,9 @@ src/schema/  ->  src/core/  ->  src/io/  ->  bin/ & web/ & tools/
    - `.md`, `.js`, `.mjs` 檔案一律使用 `snake_case`, Allman 大括號, 分號 `;` 與 ASCII 標點 (`data/*.json` 為使用者資料, 不檢查標點).
 4. 跨 Repo 單向匯出邊界:
    - 本 repo 透過 `cast export` 或 `GET /api/export` 產出帶 `// GENERATED - DO NOT EDIT` 檔頭的 ES module, 保留 `{{id}}` 變數原樣, 提供遊戲端 `ZPqkM4WA0s3D/data/` 唯讀匯入.
+
+## 3. 地圖與區域
+
+- `src/schema/world.js` 定義 `regions` 與 `routes`. 角色及場景的 `region` 引用區域 ID. 生物的 `region` 仍為出沒範圍描述.
+- `src/core/graph.js` 計算入口到入口的時數, 每段加總起點區域的 `traversal` 和有向路線的 `dist`. 兩者可為 0 或引用數字變數. 終點區域的穿越時間留到離開時才計算.
+- `cast migrate-regions` 僅供舊版 `places` 執行一次. `scripts/migrate_regions.mjs` 轉換資料, `store.js` 驗證並保留舊檔在 `.world.json.history/`. 新版復原使用獨立的 `.world.json.regions.history/`.

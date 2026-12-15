@@ -1,4 +1,5 @@
 // Single file writer for world.json: strict read, validated commit, snapshot, atomic write.
+import { validate_doc } from "../core/validate.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,9 +33,28 @@ function write_atomic(file, text)
     return compute_rev(text);
 }
 
+export function migrate_world(file, transform)
+{
+    const raw = fs.readFileSync(file, "utf8");
+    const doc = transform(JSON.parse(raw));
+    const errors = validate_doc(doc);
+    if (errors.length)
+    {
+        throw new Error(JSON.stringify(errors));
+    }
+    const archive = path.join(path.dirname(file), `.${path.basename(file)}.history`);
+    fs.mkdirSync(archive, { recursive: true });
+    fs.writeFileSync(path.join(archive, `before-regions-${Date.now()}.json`), raw, { flag: "wx" });
+    if (fs.readFileSync(file, "utf8") !== raw)
+    {
+        throw new Error("World changed during migration");
+    }
+    return write_atomic(file, serialize_world(doc));
+}
+
 function hist_dir(file)
 {
-    return path.join(path.dirname(file), `.${path.basename(file)}.history`);
+    return path.join(path.dirname(file), `.${path.basename(file)}.regions.history`);
 }
 
 function save_snapshot(file, raw, op_path)
